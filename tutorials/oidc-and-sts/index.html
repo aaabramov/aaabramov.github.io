@@ -1,0 +1,2624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OIDC and STS, end to end</title>
+<style>
+  /* ── Theme tokens ───────────────────────────────────────
+     Dark is the default, because the rest of this site is dark.
+     [data-theme="light"] on <html> switches every token below.
+     Every translucent wash is a token too, or the light theme
+     inherits dark-tuned alpha values and goes muddy. */
+  :root {
+    color-scheme: dark;
+    --bg: #0b0e14;
+    --bg-2: #141925;
+    --bg-3: #1c2232;
+    --fg: #e6edf3;
+    --fg-dim: #9aa4b2;
+    --fg-dimmer: #5f6a7d;
+    --accent: #7aa2f7;
+    --accent-2: #bb9af7;
+    --accent-3: #7dcfff;
+    --good: #9ece6a;
+    --warn: #e0af68;
+    --bad: #f7768e;
+    --border: #2a3142;
+
+    --accent-wash: rgba(122,162,247,0.12);
+    --accent-wash-2: rgba(122,162,247,0.18);
+    --accent-edge: rgba(122,162,247,0.45);
+    --good-wash: rgba(158,206,106,0.07);
+    --good-edge: rgba(158,206,106,0.40);
+    --warn-edge: rgba(224,175,104,0.45);
+    --bad-wash: rgba(247,118,142,0.08);
+    --bad-edge: rgba(247,118,142,0.50);
+    --live-a: rgba(247,118,142,0.25);
+    --live-b: rgba(247,118,142,0.60);
+    --dead-a: rgba(158,206,106,0.30);
+    --dead-b: rgba(158,206,106,0.15);
+    --hero-glow: rgba(122,162,247,0.12);
+    --card-shadow: none;
+
+    --radius: 12px;
+    --mono: 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, system-ui, sans-serif;
+  }
+
+  /* Light theme. Hues are darkened so that text keeps a 4.5:1 ratio on the
+     light surfaces. The accent and warn pair stays the only categorical pair:
+     measured ΔE 29.1 protan, 30.5 normal vision on #ffffff. */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f7f8fb;
+    --bg-2: #ffffff;
+    --bg-3: #eef1f7;
+    --fg: #171b24;
+    --fg-dim: #4a5265;
+    --fg-dimmer: #656d7e;
+    --accent: #2a5bd7;
+    --accent-2: #7b35bd;
+    --accent-3: #0e6e82;
+    --good: #2e7d32;
+    --warn: #8a5a00;
+    --bad: #c02a42;
+    --border: #d6dbe7;
+
+    --accent-wash: rgba(42,91,215,0.09);
+    --accent-wash-2: rgba(42,91,215,0.15);
+    --accent-edge: rgba(42,91,215,0.42);
+    --good-wash: rgba(46,125,50,0.08);
+    --good-edge: rgba(46,125,50,0.45);
+    --warn-edge: rgba(138,90,0,0.45);
+    --bad-wash: rgba(192,42,66,0.07);
+    --bad-edge: rgba(192,42,66,0.45);
+    --live-a: rgba(192,42,66,0.18);
+    --live-b: rgba(192,42,66,0.45);
+    --dead-a: rgba(46,125,50,0.26);
+    --dead-b: rgba(46,125,50,0.10);
+    --hero-glow: rgba(42,91,215,0.10);
+    --card-shadow: 0 1px 2px rgba(23,27,36,0.05), 0 4px 14px rgba(23,27,36,0.045);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.6;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .container { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+
+  /* ── Hero ───────────────────────────────────────────── */
+  header {
+    padding: 80px 0 60px;
+    background: radial-gradient(ellipse at top, var(--hero-glow), transparent 60%);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-size: clamp(32px, 5vw, 52px);
+    line-height: 1.15;
+    margin: 0 0 16px;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 50%, var(--accent-3) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 700;
+  }
+  .tagline {
+    font-size: clamp(17px, 2vw, 20px);
+    color: var(--fg-dim);
+    max-width: 660px;
+    margin: 0 0 28px;
+  }
+  .hero-meta {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--fg-dimmer);
+    font-family: var(--mono);
+  }
+  .hero-meta span::before { content: "◆ "; color: var(--accent); }
+
+  /* ── Sections ───────────────────────────────────────── */
+  section { padding: 64px 0; border-bottom: 1px solid var(--border); }
+  section:last-of-type { border-bottom: none; }
+  section h2 { font-size: clamp(24px, 3.5vw, 32px); margin: 0 0 8px; letter-spacing: -0.01em; }
+  section h3 { font-size: 17px; margin: 28px 0 10px; }
+  .eyebrow {
+    font-family: var(--mono);
+    color: var(--accent);
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .lede { color: var(--fg-dim); max-width: 740px; margin: 0 0 32px; font-size: 17px; }
+  p { margin: 0 0 16px; max-width: 760px; }
+  ul, ol { max-width: 760px; color: var(--fg-dim); }
+  li { margin-bottom: 7px; }
+  li strong, p strong { color: var(--fg); }
+  p code, li code, td code, .callout code {
+    font-family: var(--mono);
+    background: var(--bg-3);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.86em;
+    color: var(--accent-3);
+    word-break: break-word;
+  }
+
+  /* Body links. Without this rule they fall back to the browser default blue,
+     which is close to unreadable on the dark surface. Only the footer had a
+     colour before, so every link inside a section inherited that default. */
+  a { color: var(--accent); text-underline-offset: 2px; text-decoration-color: var(--accent-edge); }
+  a:hover { text-decoration-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+
+  .callout {
+    padding: 16px 20px;
+    background: var(--bg-2);
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    margin: 20px 0;
+    color: var(--fg-dim);
+    max-width: 760px;
+  }
+  .callout.warn { border-left-color: var(--warn); }
+  .callout.bad  { border-left-color: var(--bad); }
+  .callout strong { color: var(--fg); }
+
+  .card {
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+    margin-top: 20px;
+    box-shadow: var(--card-shadow);
+  }
+  .card h3:first-child { margin-top: 0; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; }
+  @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+  .grid-2 .card { margin-top: 0; }
+
+  /* ── Generic controls ───────────────────────────────── */
+  button, .btn {
+    font-family: var(--mono);
+    font-size: 13px;
+    background: var(--bg-3);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { border-color: var(--accent); color: var(--accent); }
+  button.primary:hover { background: var(--accent-wash); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.active { background: var(--accent-wash-2); border-color: var(--accent); color: var(--accent); }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+  input[type=text], select, textarea {
+    font-family: var(--mono);
+    font-size: 13px;
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 10px;
+    width: 100%;
+  }
+  input[type=text]:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  textarea { resize: vertical; line-height: 1.5; }
+  label.fld { display: block; margin-bottom: 10px; }
+  label.fld .nm {
+    display: block;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--fg-dimmer);
+    margin-bottom: 4px;
+  }
+
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+
+  /* ── Code / wire blocks ─────────────────────────────── */
+  pre.wire, .mono-block {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    margin: 0;
+    white-space: pre;
+    color: var(--fg-dim);
+  }
+  pre.wire .k { color: var(--accent-3); }
+  pre.wire .s { color: var(--good); }
+  pre.wire .n { color: var(--warn); }
+  pre.wire .c { color: var(--fg-dimmer); font-style: italic; }
+  pre.wire .hl { color: var(--warn); font-weight: 600; }
+  pre.wire b { color: var(--fg); font-weight: 600; }
+
+  .pill {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--fg-dimmer);
+  }
+  .pill.ok  { color: var(--good); border-color: var(--good-edge); }
+  .pill.err { color: var(--bad);  border-color: var(--bad-edge); }
+  .pill.id  { color: var(--accent); border-color: var(--accent-edge); }
+  .pill.acc { color: var(--warn);   border-color: var(--warn-edge); }
+
+  /* ── S1: blast radius ───────────────────────────────── */
+  .blast { display: grid; grid-template-columns: 150px 1fr; gap: 10px 16px; align-items: center; font-family: var(--mono); font-size: 12px; }
+  @media (max-width: 620px) { .blast { grid-template-columns: 1fr; } .blast .lbl { margin-top: 10px; } }
+  .blast .lbl { color: var(--fg-dim); }
+  .track { position: relative; height: 26px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .track .fill { position: absolute; inset: 0 auto 0 0; transition: width .25s linear; }
+  .track .fill.live { background: linear-gradient(90deg, var(--live-a), var(--live-b)); }
+  .track .fill.dead { background: linear-gradient(90deg, var(--dead-a), var(--dead-b)); }
+  .track .cap { position: absolute; right: 10px; top: 4px; font-size: 11px; color: var(--fg); }
+  .leak-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); }
+
+  /* ── S2: JWT anatomy ────────────────────────────────── */
+  .jwt-raw {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.8;
+    word-break: break-all;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .jwt-raw .seg { cursor: pointer; border-radius: 3px; padding: 1px 0; transition: background .15s; }
+  .jwt-raw .seg.h { color: var(--accent); }
+  .jwt-raw .seg.p { color: var(--warn); }
+  .jwt-raw .seg.s { color: var(--fg-dimmer); }
+  .jwt-raw .seg:hover { background: var(--accent-wash); }
+  .jwt-raw .seg.sel { background: var(--accent-wash-2); }
+  .jwt-raw .dot { color: var(--fg); font-weight: 700; }
+  .seg-legend { display: flex; gap: 14px; flex-wrap: wrap; font-family: var(--mono); font-size: 11.5px; margin-top: 12px; }
+  .seg-legend span::before { content: "■ "; }
+  .seg-legend .h::before { color: var(--accent); }
+  .seg-legend .p::before { color: var(--warn); }
+  .seg-legend .s::before { color: var(--fg-dimmer); }
+
+  /* ── S3/S6: check list ──────────────────────────────── */
+  .checks { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+  .chk {
+    display: grid;
+    grid-template-columns: 22px 1fr auto;
+    gap: 10px;
+    align-items: start;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    font-size: 13px;
+    transition: border-color .2s, background .2s;
+  }
+  .chk .mk { font-family: var(--mono); font-weight: 700; }
+  .chk.ok  { border-color: var(--good-edge); }
+  .chk.ok .mk  { color: var(--good); }
+  .chk.err { border-color: var(--bad-edge); background: var(--bad-wash); }
+  .chk.err .mk { color: var(--bad); }
+  .chk.skip { opacity: .4; }
+  .chk .nmx { font-family: var(--mono); font-size: 12px; color: var(--fg); }
+  .chk .dt { color: var(--fg-dim); font-size: 12px; font-family: var(--mono); word-break: break-all; }
+  .chk .dt.bad { color: var(--bad); }
+
+  .verdict {
+    margin-top: 14px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 13px;
+    border: 1px solid var(--border);
+    white-space: pre-wrap;
+  }
+  .verdict.ok  { color: var(--good); border-color: var(--good-edge); background: var(--good-wash); }
+  .verdict.err { color: var(--bad);  border-color: var(--bad-edge); background: var(--bad-wash); }
+
+  .toggle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-bottom: 18px; }
+  .tgl {
+    display: flex; align-items: center; gap: 9px;
+    padding: 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--fg-dim);
+    user-select: none;
+    transition: border-color .15s, color .15s;
+  }
+  .tgl:hover { border-color: var(--fg-dimmer); }
+  .tgl.on { border-color: var(--bad); color: var(--bad); background: var(--bad-wash); }
+  .tgl .box { width: 13px; height: 13px; border-radius: 3px; border: 1px solid currentColor; flex: none; }
+  .tgl.on .box { background: var(--bad); }
+
+  /* ── S4: JWKS lookup ────────────────────────────────── */
+  .kid-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .kid-wrap { grid-template-columns: 1fr; } }
+  .keyrow {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    background: var(--bg);
+    cursor: pointer;
+    transition: border-color .15s;
+  }
+  .keyrow.match { border-color: var(--good); background: var(--good-wash); }
+  .keyrow .kv { color: var(--fg-dimmer); }
+  .keyrow .kid { color: var(--accent-3); }
+
+  /* ── S5: flow stepper ───────────────────────────────── */
+  .flow { display: flex; flex-direction: column; gap: 0; }
+  .fstep {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    gap: 14px;
+    padding: 12px 0;
+    opacity: .3;
+    transition: opacity .3s;
+  }
+  .fstep.on { opacity: 1; }
+  .fstep.done { opacity: .62; }
+  .fstep .num {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 12px; color: var(--fg-dimmer);
+    flex: none;
+  }
+  .fstep.on .num { border-color: var(--accent); color: var(--accent); }
+  .fstep.done .num { border-color: var(--good); color: var(--good); }
+  .fstep .ttl { font-size: 14px; margin-bottom: 3px; }
+  .fstep .who { font-family: var(--mono); font-size: 11px; color: var(--accent); letter-spacing: .06em; text-transform: uppercase; }
+  .fstep .body { color: var(--fg-dim); font-size: 13.5px; margin: 4px 0 8px; }
+  .fstep pre.wire { font-size: 11.5px; }
+
+  /* ── S9: mapping playground ─────────────────────────── */
+  .map-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .map-grid { grid-template-columns: 1fr; } }
+  .principal {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    margin-bottom: 7px;
+    background: var(--bg);
+    word-break: break-all;
+    color: var(--fg-dim);
+  }
+  .principal.hit { border-color: var(--good); color: var(--good); background: var(--good-wash); }
+  .principal .tag { color: var(--fg-dimmer); }
+
+  /* ── S10: chain ─────────────────────────────────────── */
+  .chain { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .node {
+    display: grid;
+    grid-template-columns: 170px 1fr;
+    gap: 14px;
+    align-items: center;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg);
+    opacity: .32;
+    transition: opacity .3s, border-color .3s;
+  }
+  @media (max-width: 680px) { .node { grid-template-columns: 1fr; } }
+  .node.on { opacity: 1; border-color: var(--accent); }
+  .node.done { opacity: .72; }
+  .node .actor { font-family: var(--mono); font-size: 12px; color: var(--fg); }
+  .node .actor em { display: block; font-style: normal; color: var(--fg-dimmer); font-size: 11px; margin-top: 2px; }
+  .node .what { font-size: 13px; color: var(--fg-dim); }
+  .node .what .tok { font-family: var(--mono); font-size: 11.5px; }
+  .arrowdown { text-align: center; color: var(--fg-dimmer); font-family: var(--mono); font-size: 13px; line-height: 1; }
+
+  /* ── S11: quiz cards ────────────────────────────────── */
+  .quiz { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 16px 18px; margin-bottom: 14px; }
+  .quiz h4 { margin: 0 0 10px; font-size: 14px; font-family: var(--mono); color: var(--fg); font-weight: 600; }
+  .quiz .reveal { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); color: var(--fg-dim); font-size: 14px; }
+  .quiz.open .reveal { display: block; }
+  .quiz .verdict-line { font-family: var(--mono); font-size: 12px; margin-bottom: 8px; }
+  .quiz .verdict-line.bad { color: var(--bad); }
+  .quiz .verdict-line.ok { color: var(--good); }
+
+  /* ── table ──────────────────────────────────────────── */
+  table.ref { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 14px; }
+  table.ref th, table.ref td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.ref th { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--fg-dimmer); font-weight: 500; }
+  table.ref td { color: var(--fg-dim); }
+  table.ref td:first-child { font-family: var(--mono); font-size: 12px; color: var(--fg); white-space: nowrap; }
+
+  footer { padding: 40px 0 60px; color: var(--fg-dimmer); font-size: 13px; }
+  footer a { color: var(--accent); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+
+  .kb-back {
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    font-family: var(--mono);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .kb-back a { color: var(--fg-dimmer); text-decoration: none; transition: color 0.15s; }
+  .kb-back a:hover { color: var(--accent); }
+  .kb-back .arr { color: var(--accent); margin-right: 6px; }
+
+  .theme-toggle {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--fg-dimmer);
+    border-radius: 999px;
+    padding: 4px 13px;
+    cursor: pointer;
+    flex: none;
+    transition: border-color .15s, color .15s;
+  }
+  .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+  .status-line { font-family: var(--mono); font-size: 11.5px; color: var(--fg-dimmer); margin-top: 10px; }
+
+  /* ── narrow-screen safety ───────────────────────────── */
+  /* grid and flex children keep a min-content floor by default, and a
+     white-space:pre block inside one is very wide. zero that floor, or the
+     whole page gains a horizontal scrollbar on a phone. */
+  .grid-2 > *, .map-grid > *, .kid-wrap > *, .fstep > *, .node > *, .chk > * { min-width: 0; }
+  pre.wire, .mono-block, .jwt-raw { max-width: 100%; }
+  @media (max-width: 560px) {
+    .container { padding: 0 16px; }
+    table.ref td:first-child { white-space: normal; }
+    .toggle-grid { grid-template-columns: 1fr 1fr; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  }
+</style>
+<script>
+/* Runs before first paint, so no reader sees the wrong theme flash.
+   Storage throws in a private window, so every access is guarded. */
+(function () {
+  var r = document.documentElement, t = null;
+  try { t = localStorage.getItem("kb-theme"); } catch (e) {}
+  if (t !== "light" && t !== "dark") {
+    t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
+  }
+  r.setAttribute("data-theme", t);
+})();
+</script>
+</head>
+<body>
+
+<nav class="kb-back">
+  <a href="/"><span class="arr">←</span>aaabramov / knowledge base</a>
+  <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false">☾ dark</button>
+</nav>
+
+<!-- ═══ HERO ═══ -->
+<header>
+  <div class="container">
+    <h1>OIDC and STS,<br/>end to end.</h1>
+    <p class="tagline">
+      A deploy job holds no secret. Ninety milliseconds later it writes to a production bucket.
+      This page builds that chain one token at a time — and every token here is signed,
+      tampered with, and verified for real, by your browser.
+    </p>
+    <div class="hero-meta">
+      <span>live RSA keys via WebCrypto</span>
+      <span>real signatures, real failures</span>
+      <span>no server, no install</span>
+    </div>
+  </div>
+</header>
+
+<!-- ═══ 01 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">01 · The problem</div>
+    <h2>A key that never expires is a key you cannot lose safely.</h2>
+    <p class="lede">
+      Every story in this page starts from one bad habit: a long-lived credential in a CI variable.
+      Look at what that habit costs, and the rest of the design explains itself.
+    </p>
+
+    <p>
+      A service account key is a file. You create it once. It works until somebody deletes it.
+      That property is convenient, and it is the whole problem. The file lands in a CI variable,
+      then in a <code>.env</code>, then in a Slack thread, then in a laptop backup. Each copy
+      stays valid. Nothing in the system knows how many copies exist.
+    </p>
+    <p>
+      A federated credential inverts the property. The machine proves who it is at the moment
+      it needs access. The cloud returns a token that dies in an hour. A stolen copy is worthless
+      by lunchtime, and no file exists to steal in the first place.
+    </p>
+
+    <div class="card">
+      <h3>Blast radius after a leak</h3>
+      <p style="color:var(--fg-dim);font-size:14px;max-width:none;margin-bottom:18px">
+        Drag to move time forward from the moment the credential leaked.
+      </p>
+      <div class="blast">
+        <div class="lbl">Static JSON key</div>
+        <div class="track"><div class="fill live" id="blast-static" style="width:100%"></div><div class="cap" id="blast-static-cap">valid</div></div>
+        <div class="lbl">Federated token</div>
+        <div class="track"><div class="fill dead" id="blast-fed" style="width:100%"></div><div class="cap" id="blast-fed-cap">valid</div></div>
+      </div>
+      <label class="fld" style="margin-top:18px">
+        <span class="nm" id="blast-label">Time since leak — 0 minutes</span>
+        <input type="range" id="blast-time" min="0" max="100" value="0" style="width:100%" />
+      </label>
+      <div class="status-line" id="blast-note">Both credentials work. The attacker has a copy of each.</div>
+    </div>
+
+    <div class="callout">
+      <strong>The trade you are about to make.</strong> You replace one secret that you store
+      with two public facts that you configure: an issuer you trust, and a rule about which
+      of its subjects you trust. The rest of this page is about writing that rule correctly.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 02 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">02 · The token</div>
+    <h2>A JWT is three base64 strings and a dot.</h2>
+    <p class="lede">
+      Before OIDC and before STS, there is one object that both of them move around.
+      Open it up. There is less inside than the name suggests.
+    </p>
+
+    <p>
+      A JSON Web Token in compact form is <code>header.payload.signature</code>. The first two
+      parts are base64url-encoded JSON. The third part is a signature over the first two, joined
+      by the dot. Nothing is encrypted. Anybody who holds the token reads every claim in it.
+    </p>
+
+    <div class="card">
+      <h3>A real token, minted in this tab</h3>
+      <p style="color:var(--fg-dim);font-size:14px;max-width:none">
+        On load, this page generated an RSA-2048 key pair and signed the token below with it.
+        Click a coloured part to decode it.
+      </p>
+      <div class="jwt-raw" id="jwt-raw">generating key pair…</div>
+      <div class="seg-legend">
+        <span class="h">header — which algorithm, which key</span>
+        <span class="p">payload — the claims</span>
+        <span class="s">signature — the proof</span>
+      </div>
+      <div style="margin-top:16px">
+        <pre class="wire" id="jwt-decoded">click a part above</pre>
+      </div>
+      <div class="btn-row">
+        <button id="jwt-regen">Mint a fresh token</button>
+      </div>
+    </div>
+
+    <h3>Claims a verifier cares about</h3>
+    <table class="ref">
+      <thead><tr><th>Claim</th><th>Name</th><th>What a verifier does with it</th></tr></thead>
+      <tbody>
+        <tr><td>iss</td><td>Issuer</td><td>Identifies who signed the token. The verifier compares it against one expected value.</td></tr>
+        <tr><td>sub</td><td>Subject</td><td>Identifies the principal. For a machine, this is the identity you write policy against.</td></tr>
+        <tr><td>aud</td><td>Audience</td><td>Names the intended recipient. A verifier rejects a token addressed to somebody else.</td></tr>
+        <tr><td>exp</td><td>Expiry</td><td>Seconds since the epoch. After this time, the token is dead.</td></tr>
+        <tr><td>iat</td><td>Issued at</td><td>Mint time. Useful for a freshness rule.</td></tr>
+        <tr><td>nbf</td><td>Not before</td><td>Optional. The token is invalid before this time.</td></tr>
+        <tr><td>jti</td><td>Token ID</td><td>Unique per token. A verifier can use it to block replay.</td></tr>
+        <tr><td>nonce</td><td>Nonce</td><td>Browser flows only. Binds the token to one login attempt.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout warn">
+      <strong>Do not paste a production token into a web decoder.</strong> The payload is readable
+      without the key, so a decoder site learns every claim. Decode locally instead:
+      <code>cut -d. -f2 tok | base64 -d</code>. Add <code>=</code> padding if base64 complains.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 03 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">03 · The signature</div>
+    <h2>The only part that cannot be typed by hand.</h2>
+    <p class="lede">
+      Claims are free to write. The signature is what makes one of those claims expensive to lie
+      about. Break it here and watch a real verifier reject the result.
+    </p>
+
+    <p>
+      The issuer signs with a private key. Everybody else verifies with the matching public key.
+      Change one character of the payload and the signature no longer matches. Sign with a
+      different key and the signature is well-formed but wrong.
+    </p>
+
+    <div class="card">
+      <h3>Tamper with it</h3>
+      <p style="color:var(--fg-dim);font-size:14px;max-width:none">
+        Edit the claims. The page re-encodes the payload, keeps the original signature, and runs
+        <code>crypto.subtle.verify</code> against the published public key.
+      </p>
+      <div class="grid-2" style="margin-top:14px">
+        <div>
+          <label class="fld"><span class="nm">sub</span><input type="text" id="tam-sub" value="repo:acme/deployer:ref:refs/heads/main" /></label>
+          <label class="fld"><span class="nm">aud</span><input type="text" id="tam-aud" value="//iam.googleapis.com/projects/82910/locations/global/workloadIdentityPools/github/providers/actions" /></label>
+          <label class="fld"><span class="nm">repository</span><input type="text" id="tam-repo" value="acme/deployer" /></label>
+          <div class="btn-row">
+            <button id="tam-resign" class="primary">Re-sign with the issuer key</button>
+            <button id="tam-attacker">Sign with an attacker key</button>
+            <button id="tam-reset">Reset</button>
+          </div>
+        </div>
+        <div>
+          <pre class="wire" id="tam-out">…</pre>
+          <div class="verdict" id="tam-verdict">…</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>Signing proves origin, not truth.</strong> A verified signature says the issuer
+      wrote these claims. It says nothing about whether the issuer is one you trust, or whether
+      the token was meant for you. Those are separate checks, and section 06 runs all of them.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 04 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">04 · Discovery</div>
+    <h2>How a verifier finds the key it has never seen.</h2>
+    <p class="lede">
+      Nobody ships public keys by email. OIDC defines two documents at fixed paths, and those two
+      documents make federation work between parties who have never met.
+    </p>
+
+    <p>
+      Take the <code>iss</code> claim. Append <code>/.well-known/openid-configuration</code>.
+      Fetch it. That document names the <code>jwks_uri</code>. Fetch that. It holds the issuer's
+      public keys, each with a key ID. Match the token header's <code>kid</code> against the set,
+      and you have the key.
+    </p>
+
+    <div class="card">
+      <h3>The discovery document</h3>
+      <pre class="wire" id="disco-doc">…</pre>
+    </div>
+
+    <div class="card">
+      <h3>kid lookup against the JWKS</h3>
+      <p style="color:var(--fg-dim);font-size:14px;max-width:none">
+        This key set holds two keys, because a real issuer publishes the next key before it starts
+        using it. Pick a header and watch the match move.
+      </p>
+      <div class="btn-row" style="margin-top:0;margin-bottom:14px">
+        <button id="kid-a" class="active">Token signed by key A</button>
+        <button id="kid-b">Token signed by key B</button>
+        <button id="kid-x">Token with an unknown kid</button>
+      </div>
+      <div class="kid-wrap">
+        <div>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin-bottom:6px">Token header</div>
+          <pre class="wire" id="kid-header">…</pre>
+        </div>
+        <div>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin-bottom:6px">jwks_uri response</div>
+          <div id="kid-keys"></div>
+        </div>
+      </div>
+      <div class="verdict" id="kid-verdict">…</div>
+    </div>
+
+    <div class="callout bad">
+      <strong>Never take the key location from the token.</strong> Some JWT headers carry
+      <code>jku</code> or <code>x5u</code>, a URL to the key set. An attacker who sets that field
+      points you at a key set they control, and every signature they mint then verifies.
+      Resolve the key set from the issuer you configured, and ignore those headers.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 05 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">05 · OIDC for humans</div>
+    <h2>OAuth says what you may do. OIDC says who you are.</h2>
+    <p class="lede">
+      This is the single most common confusion in the topic, and it has a one-line answer.
+      Then the login flow itself, stepped through with real PKCE values.
+    </p>
+
+    <div class="grid-2">
+      <div class="card">
+        <span class="pill acc">access_token</span>
+        <h3 style="margin-top:12px">OAuth 2.0 — authorization</h3>
+        <p style="font-size:14px;color:var(--fg-dim)">
+          An access token is a key to an API. The client never has to understand it. The client
+          presents it, and the API decides. The format is undefined by the spec. It can be an
+          opaque string.
+        </p>
+      </div>
+      <div class="card">
+        <span class="pill id">id_token</span>
+        <h3 style="margin-top:12px">OIDC — authentication</h3>
+        <p style="font-size:14px;color:var(--fg-dim)">
+          An ID token is a statement about a user, addressed to one client. The client is the
+          intended reader, so the format is fixed: a signed JWT with defined claims. The client
+          validates it and learns who logged in.
+        </p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>The rule of thumb.</strong> If your code reads claims out of a token, that token
+      must be an ID token or a token issued to you. If your code sends a token to somebody else,
+      that is an access token. Code that reads claims out of an access token is usually a bug
+      waiting for the issuer to change its format.
+    </div>
+
+    <h3>Authorization code flow with PKCE</h3>
+    <p>
+      The flow below is the one to use for every new client: web app, single-page app, mobile app,
+      and CLI. The older implicit flow returned tokens in a URL fragment. Do not use it.
+    </p>
+
+    <div class="card">
+      <div class="btn-row" style="margin-top:0;margin-bottom:8px">
+        <button id="pkce-step" class="primary">Next step</button>
+        <button id="pkce-reset">Restart</button>
+        <span class="status-line" id="pkce-status" style="margin-top:8px"></span>
+      </div>
+      <div class="flow" id="pkce-flow"></div>
+    </div>
+
+    <div class="callout warn">
+      <strong>What PKCE actually stops.</strong> The authorization code travels through a browser
+      redirect, so another app on the device can steal it. PKCE makes the code useless alone.
+      The token endpoint only accepts it together with the verifier whose SHA-256 hash the client
+      sent at the start. Nobody who stole the code holds that verifier.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 06 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">06 · Validation</div>
+    <h2>Nine checks. Skip one and the rest buy you nothing.</h2>
+    <p class="lede">
+      This widget is the heart of the page. Each switch breaks one real property of a real token.
+      The validator below is a real function. Watch which check catches which break.
+    </p>
+
+    <div class="card">
+      <div class="toggle-grid" id="val-toggles"></div>
+      <div class="grid-2" style="margin-top:0">
+        <div>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin-bottom:6px">Token under test</div>
+          <pre class="wire" id="val-token">…</pre>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin:14px 0 6px">Verifier configuration</div>
+          <pre class="wire" id="val-config">…</pre>
+        </div>
+        <div>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin-bottom:6px">Checks</div>
+          <div class="checks" id="val-checks"></div>
+          <div class="verdict" id="val-verdict">…</div>
+        </div>
+      </div>
+    </div>
+
+    <h3>Why each check exists</h3>
+    <ul>
+      <li><strong>Algorithm allowlist.</strong> Pin the expected algorithm before you read the header.
+        A verifier that trusts <code>alg</code> from the token accepts <code>none</code>, or accepts
+        HS256 where the public key becomes the shared secret. Both turn into instant forgery.</li>
+      <li><strong>Key resolution by kid.</strong> Use the key set from the configured issuer.
+        Treat an unknown <code>kid</code> as a failure, and refresh the key set at most once per
+        failure to survive rotation without opening a denial-of-service path.</li>
+      <li><strong>Signature.</strong> Verify over the exact bytes <code>header.payload</code>,
+        not over the re-serialized JSON. Re-serialization changes key order and breaks the check.</li>
+      <li><strong>Issuer.</strong> Exact string comparison against one configured value. A prefix
+        match lets <code>https://evil-accounts.google.com.attacker.net</code> pass.</li>
+      <li><strong>Audience.</strong> The claim is a string or an array. Require your own identifier
+        to be present. Without this check, any token the issuer minted for any other service works
+        against yours.</li>
+      <li><strong>Expiry and not-before.</strong> Allow a small clock skew, around 60 seconds.
+        Do not allow more. A large skew extends the life of every stolen token.</li>
+      <li><strong>Nonce.</strong> Browser flows only. Compare against the value you stored before
+        the redirect, then delete it.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ═══ 07 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">07 · Machine identity</div>
+    <h2>No browser, no user, no redirect.</h2>
+    <p class="lede">
+      Everything so far assumed a person at a keyboard. Remove the person. The CI platform itself
+      becomes the identity provider, and the job asks it for a token over a local socket.
+    </p>
+
+    <p>
+      The platform knows facts that the job cannot forge: which repository runs, which branch,
+      which workflow file, which environment. It writes those facts into a short-lived JWT and
+      signs them. That JWT is the proof. Your cloud policy is a rule over those claims.
+    </p>
+
+    <div class="card">
+      <div class="tabs" id="ci-tabs"></div>
+      <div id="ci-body"></div>
+    </div>
+
+    <div class="callout">
+      <strong>Read the subject format carefully.</strong> It is a string with structure, not an
+      opaque identifier. Policy that matches a prefix of it matches far more than you expect.
+      Section 11 shows exactly how much more.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 08 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">08 · Token exchange</div>
+    <h2>STS: hand in one token, get a different one.</h2>
+    <p class="lede">
+      The job now holds a token from its CI platform. The cloud does not accept it. A Security
+      Token Service is the component that converts between trust domains.
+    </p>
+
+    <p>
+      RFC 8693 defines the generic shape. It is one POST to a token endpoint, form-encoded,
+      with a fixed grant type. The input token is the <strong>subject token</strong>. The output
+      is a token in the target domain, with a new issuer, a new audience, and a shorter life.
+    </p>
+
+    <div class="card">
+      <h3>Build the request</h3>
+      <div class="grid-2" style="margin-top:0">
+        <div>
+          <label class="fld"><span class="nm">subject_token_type</span>
+            <select id="sts-stt">
+              <option value="urn:ietf:params:oauth:token-type:jwt">urn:ietf:params:oauth:token-type:jwt</option>
+              <option value="urn:ietf:params:oauth:token-type:id_token">urn:ietf:params:oauth:token-type:id_token</option>
+              <option value="urn:ietf:params:oauth:token-type:access_token">urn:ietf:params:oauth:token-type:access_token</option>
+              <option value="urn:ietf:params:oauth:token-type:saml2">urn:ietf:params:oauth:token-type:saml2</option>
+            </select>
+          </label>
+          <label class="fld"><span class="nm">requested_token_type</span>
+            <select id="sts-rtt">
+              <option value="urn:ietf:params:oauth:token-type:access_token">urn:ietf:params:oauth:token-type:access_token</option>
+              <option value="urn:ietf:params:oauth:token-type:access_boundary_intermediary_token">urn:ietf:params:oauth:token-type:access_boundary_intermediary_token</option>
+            </select>
+          </label>
+          <label class="fld"><span class="nm">audience</span><input type="text" id="sts-aud" value="//iam.googleapis.com/projects/82910/locations/global/workloadIdentityPools/github/providers/actions" /></label>
+          <label class="fld"><span class="nm">scope</span><input type="text" id="sts-scope" value="https://www.googleapis.com/auth/cloud-platform" /></label>
+          <label class="fld"><span class="nm" id="sts-actor-lbl">actor_token — delegation only</span>
+            <select id="sts-mode">
+              <option value="imp">impersonation — no actor_token</option>
+              <option value="del">delegation — actor_token present</option>
+            </select>
+          </label>
+        </div>
+        <div>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin-bottom:6px">RFC 8693 — form-encoded, snake_case</div>
+          <pre class="wire" id="sts-rfc">…</pre>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin:14px 0 6px">Google STS — JSON, camelCase</div>
+          <pre class="wire" id="sts-req">…</pre>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin:14px 0 6px">Response</div>
+          <pre class="wire" id="sts-res">…</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout warn">
+      <strong>The spec and the vendor disagree about spelling.</strong> RFC 8693 defines
+      form-encoded parameters in snake_case. The Google REST surface takes a JSON body in
+      camelCase: <code>grantType</code>, <code>subjectToken</code>, <code>requestedTokenType</code>.
+      The response flips back to snake_case. Send no <code>Authorization</code> header on this call.
+      Google documents that the header can make the request fail.
+    </div>
+
+    <h3>What the subject token must contain</h3>
+    <p>
+      Google rejects a subject JWT before policy runs if the token itself is malformed. The header
+      needs <code>alg</code> set to <code>RS256</code> or <code>ES256</code>, and it needs
+      <code>kid</code>. The payload needs <code>iss</code>, <code>iat</code>, <code>exp</code>,
+      <code>sub</code> and <code>aud</code>. An <code>iat</code> more than 24 hours old is refused,
+      and an <code>exp</code> under six hours away is the documented recommendation.
+    </p>
+
+    <h3>Impersonation and delegation are different things</h3>
+    <p>
+      In <strong>impersonation</strong>, the new token says only the subject. The original caller
+      disappears from the record. In <strong>delegation</strong>, the caller supplies an
+      <code>actor_token</code> as well, and the result carries an <code>act</code> claim that names
+      who acted on whose behalf. Audit trails need the second form. Most cloud federation uses the
+      first.
+    </p>
+    <pre class="wire" style="margin-top:14px"><span class="c">// delegation: B acts for A, and the chain survives in the token</span>
+{
+  <span class="k">"sub"</span>: <span class="s">"user-a"</span>,
+  <span class="k">"act"</span>: {
+    <span class="k">"sub"</span>: <span class="s">"service-b"</span>,
+    <span class="k">"act"</span>: { <span class="k">"sub"</span>: <span class="s">"gateway-c"</span> }   <span class="c">// nesting reads oldest-last</span>
+  }
+}</pre>
+
+    <div class="callout">
+      <strong>Note the audience flip.</strong> The <code>audience</code> parameter you send names
+      the party you want the new token to be <em>for</em>. The <code>aud</code> claim inside the
+      subject token names the STS itself. Two different audiences, one request. Mixing them up is
+      the most common reason a first federation attempt fails.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 09 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">09 · The cloud's STS</div>
+    <h2>Claims in, principal out, policy decides.</h2>
+    <p class="lede">
+      Google and AWS both implement the exchange, and both reduce it to the same question:
+      which identity do these claims become, and does any policy grant that identity anything?
+    </p>
+
+    <p>
+      On Google Cloud, a <strong>workload identity pool</strong> holds a <strong>provider</strong>.
+      The provider pins the issuer and its key set. An <strong>attribute mapping</strong> turns
+      incoming claims into Google attributes. An optional <strong>attribute condition</strong>
+      rejects tokens before any mapping matters. The mapped attributes become principal strings,
+      and IAM bindings grant roles to those strings.
+    </p>
+
+    <div class="card">
+      <h3>Attribute mapping playground</h3>
+      <p style="color:var(--fg-dim);font-size:14px;max-width:none">
+        Edit any box. The principals and the access decision recompute on every keystroke.
+      </p>
+      <div class="map-grid" style="margin-top:16px">
+        <div>
+          <label class="fld"><span class="nm">incoming token claims</span>
+            <textarea id="map-claims" rows="11"></textarea>
+          </label>
+          <label class="fld"><span class="nm">attribute mapping — one per line</span>
+            <textarea id="map-mapping" rows="4"></textarea>
+          </label>
+          <label class="fld"><span class="nm">attribute condition — blank means accept all</span>
+            <textarea id="map-cond" rows="2"></textarea>
+          </label>
+        </div>
+        <div>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin-bottom:6px">Condition</div>
+          <div class="verdict" id="map-cond-out" style="margin-top:0">…</div>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin:16px 0 6px">Principals this token becomes</div>
+          <div id="map-principals"></div>
+          <div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin:16px 0 6px">IAM bindings on the bucket</div>
+          <div id="map-bindings"></div>
+          <div class="verdict" id="map-verdict">…</div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button data-mapdemo="good" class="active">Correct policy</button>
+        <button data-mapdemo="wild">Repository wildcard</button>
+        <button data-mapdemo="nocond">No attribute condition</button>
+        <button data-mapdemo="fork">Token from another repo</button>
+      </div>
+    </div>
+
+    <h3>The same idea on AWS</h3>
+    <p>
+      AWS calls the operation <code>AssumeRoleWithWebIdentity</code>. There is no attribute mapping
+      step. The role's trust policy matches claims directly, and the condition keys are built from
+      the issuer host plus the claim name.
+    </p>
+    <pre class="wire">{
+  <span class="k">"Version"</span>: <span class="s">"2012-10-17"</span>,
+  <span class="k">"Statement"</span>: [{
+    <span class="k">"Effect"</span>: <span class="s">"Allow"</span>,
+    <span class="k">"Principal"</span>: { <span class="k">"Federated"</span>: <span class="s">"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"</span> },
+    <span class="k">"Action"</span>: <span class="s">"sts:AssumeRoleWithWebIdentity"</span>,
+    <span class="k">"Condition"</span>: {
+      <span class="k">"StringEquals"</span>: {
+        <span class="hl">"token.actions.githubusercontent.com:aud"</span>: <span class="s">"sts.amazonaws.com"</span>,
+        <span class="hl">"token.actions.githubusercontent.com:sub"</span>: <span class="s">"repo:acme/deployer:ref:refs/heads/main"</span>
+      }
+    }
+  }]
+}
+
+<span class="c">// StringEquals on sub pins one branch of one repository.</span>
+<span class="c">// StringLike with a "*" turns that pin into a prefix. Section 11.</span>
+
+<span class="c">// a repository on the immutable subject format reads like this instead:</span>
+<span class="c">//   "repo:acme@123456/deployer@456789:ref:refs/heads/main"</span>
+<span class="c">// the numeric IDs survive a rename. the names do not.</span></pre>
+
+    <div class="callout warn">
+      <strong>Two bindings, not one.</strong> Federation grants an identity. It does not grant
+      permissions. On Google you still bind a role to the <code>principal://</code> or
+      <code>principalSet://</code> string. On AWS you still attach a permissions policy to the
+      role. A working exchange that returns 403 on the first API call usually means the second
+      binding is missing.
+    </div>
+
+    <div class="callout">
+      <strong>Skip the service account if you can.</strong> The older pattern exchanged the
+      federated token a second time, to impersonate a service account. Google now recommends
+      direct resource access for the federated principal, and keeps impersonation for the APIs
+      that still lack federation support. One less hop means one less role binding to audit, and
+      it removes a service account that somebody can also grant a key to.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 10 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">10 · The whole chain</div>
+    <h2>From no secret to a signed API call.</h2>
+    <p class="lede">
+      Six hops. Step through them and watch what each party holds, what it verifies, and how long
+      the thing in its hand stays alive.
+    </p>
+
+    <div class="card">
+      <div class="btn-row" style="margin-top:0;margin-bottom:16px">
+        <button id="chain-step" class="primary">Next hop</button>
+        <button id="chain-play">Play</button>
+        <button id="chain-reset">Restart</button>
+      </div>
+      <div class="chain" id="chain"></div>
+      <div class="verdict" id="chain-note">…</div>
+    </div>
+
+    <div class="callout">
+      <strong>Count the secrets.</strong> Zero are stored. The runner holds a token for a few
+      minutes. The cloud holds public keys. The policy holds strings. Nothing in the chain is a
+      file that keeps working after somebody copies it.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 11 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">11 · Where it goes wrong</div>
+    <h2>Every real incident here is a policy that matched too much.</h2>
+    <p class="lede">
+      The cryptography rarely fails. The string comparison around it fails constantly.
+      Read each policy, decide, then open the answer.
+    </p>
+
+    <div id="quizzes"></div>
+
+    <h3>A checklist to paste into a review</h3>
+    <ul>
+      <li>Pin the issuer to one exact string. No prefix match, no regular expression.</li>
+      <li>Pin the audience. On AWS, require <code>:aud</code>. On Google, set a custom audience on
+        the provider and request it from the CI platform.</li>
+      <li>Match the full subject, including the ref. A match on the repository alone grants every
+        branch, and every branch is writable by anybody who can open a pull request.</li>
+      <li>Add an attribute condition on the provider. The condition runs before mapping, so it
+        protects every binding in the pool at once.</li>
+      <li>Keep one pool per trust boundary. A pool shared across environments means one bad binding
+        reaches production.</li>
+      <li>Prefer identifier-based claims over name-based claims where the platform offers them.
+        Names get renamed, and the new owner of an old name inherits your trust.</li>
+      <li>Set the shortest token lifetime the job tolerates. Default to one hour, not twelve.</li>
+      <li>Log the mapped subject on every exchange. The claim that matched is the only useful
+        field during an incident.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ═══ 12 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">12 · Field notes</div>
+    <h2>Commands and error strings.</h2>
+    <p class="lede">
+      The parts you reach for at 2 a.m., when the pipeline is red and the message is one line long.
+    </p>
+
+    <h3>Inspect an issuer from a terminal</h3>
+    <pre class="wire"><span class="c"># the two documents that make federation work</span>
+ISS=https://token.actions.githubusercontent.com
+curl -s $ISS/.well-known/openid-configuration | jq .
+curl -s $(curl -s $ISS/.well-known/openid-configuration | jq -r .jwks_uri) | jq '.keys[].kid'
+
+<span class="c"># decode a token locally — never paste it into a website</span>
+cut -d. -f2 token.jwt | tr '_-' '/+' | base64 -d 2>/dev/null | jq .
+
+<span class="c"># what the CI runner itself holds (GitHub Actions, inside a job)</span>
+curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+  "$ACTIONS_ID_TOKEN_REQUEST_URL&amp;audience=my-audience" | jq -r .value</pre>
+
+    <h3>Inspect the Google side</h3>
+    <pre class="wire">gcloud iam workload-identity-pools describe POOL \
+  --location=global --format=json
+
+gcloud iam workload-identity-pools providers describe PROVIDER \
+  --location=global --workload-identity-pool=POOL \
+  --format='value(oidc.issuerUri, attributeMapping, attributeCondition)'
+
+<span class="c"># the number in the principal string is the project NUMBER, not the ID</span>
+gcloud projects describe MY-PROJECT --format='value(projectNumber)'</pre>
+
+    <h3>Error strings and what they actually mean</h3>
+    <table class="ref">
+      <thead><tr><th>Message</th><th>Cause</th></tr></thead>
+      <tbody>
+        <tr><td>Invalid value for "audience"</td><td>The <code>audience</code> parameter does not match the provider resource name, or the project number is wrong. Compare it character by character.</td></tr>
+        <tr><td>The subject token is invalid</td><td>Signature, issuer, expiry, or the <code>aud</code> claim inside the token. Decode the token and compare its <code>aud</code> against the provider's allowed audiences.</td></tr>
+        <tr><td>Unable to acquire impersonated credentials</td><td>The exchange worked. The federated principal lacks <code>roles/iam.workloadIdentityUser</code> on the target service account.</td></tr>
+        <tr><td>The attribute condition is not satisfied</td><td>The condition rejected the token before mapping. Print the real claims and evaluate the condition by hand.</td></tr>
+        <tr><td>Not authorized to perform sts:AssumeRoleWithWebIdentity</td><td>AWS trust policy mismatch. Almost always the <code>sub</code> string. Print it from the job and compare.</td></tr>
+        <tr><td>403 on the first API call</td><td>Federation succeeded and authorization failed. The role binding on the resource is missing.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Specifications worth reading in order</h3>
+    <ol>
+      <li><a href="https://datatracker.ietf.org/doc/html/rfc7519" target="_blank" rel="noopener">RFC 7519</a> — JSON Web Token. Short. Read it fully.</li>
+      <li><a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank" rel="noopener">OpenID Connect Core</a> — section 3.1.3.7 is the validation list from section 06.</li>
+      <li><a href="https://openid.net/specs/openid-connect-discovery-1_0.html" target="_blank" rel="noopener">OIDC Discovery</a> — the well-known document.</li>
+      <li><a href="https://datatracker.ietf.org/doc/html/rfc7636" target="_blank" rel="noopener">RFC 7636</a> — PKCE.</li>
+      <li><a href="https://datatracker.ietf.org/doc/html/rfc8693" target="_blank" rel="noopener">RFC 8693</a> — OAuth 2.0 Token Exchange. The STS shape in section 08.</li>
+      <li><a href="https://datatracker.ietf.org/doc/html/rfc8725" target="_blank" rel="noopener">RFC 8725</a> — JWT best current practice. The attacks in section 11.</li>
+    </ol>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    Keys, tokens, and signatures on this page are generated in your browser with the WebCrypto API
+    and are real RSA-2048 RS256 artifacts. Issuers, project numbers, and repository names are
+    fabricated for the walkthrough. Claim formats, URNs, and request shapes follow the published
+    specifications and vendor documentation.
+  </div>
+</footer>
+
+<script>
+"use strict";
+
+/* ═══════════════════════════════════════════════════════════
+   Shared crypto helpers
+   ═══════════════════════════════════════════════════════════ */
+const ENC = new TextEncoder();
+const DEC = new TextDecoder();
+const ALG = { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1,0,1]), hash: "SHA-256" };
+
+function b64u(buf) {
+  const b = new Uint8Array(buf);
+  let s = "";
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64uStr(str) { return b64u(ENC.encode(str)); }
+function b64uBytes(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function b64uJSON(s) { try { return JSON.parse(DEC.decode(b64uBytes(s))); } catch (e) { return null; } }
+
+async function sign(headerObj, payloadObj, privateKey) {
+  const h = b64uStr(JSON.stringify(headerObj));
+  const p = b64uStr(JSON.stringify(payloadObj));
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, ENC.encode(h + "." + p));
+  return h + "." + p + "." + b64u(sig);
+}
+async function verify(token, publicKey) {
+  const parts = token.split(".");
+  if (parts.length !== 3 || parts[2] === "") return false;
+  try {
+    return await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5", publicKey,
+      b64uBytes(parts[2]), ENC.encode(parts[0] + "." + parts[1])
+    );
+  } catch (e) { return false; }
+}
+async function thumbprint(jwk) {
+  const canon = JSON.stringify({ e: jwk.e, kty: jwk.kty, n: jwk.n });
+  const d = await crypto.subtle.digest("SHA-256", ENC.encode(canon));
+  return b64u(d).slice(0, 16);
+}
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function shorten(s, n) { return s.length > n ? s.slice(0, n) + "…" : s; }
+
+/* syntax-colour a JSON string for the wire blocks */
+function jsonWire(obj) {
+  const raw = JSON.stringify(obj, null, 2);
+  return esc(raw)
+    .replace(/&quot;/g, '"')
+    .replace(/"([^"]+)":/g, '<span class="k">"$1"</span>:')
+    .replace(/: "([^"]*)"/g, ': <span class="s">"$1"</span>')
+    .replace(/: (-?\d+)/g, ': <span class="n">$1</span>')
+    .replace(/: (true|false|null)/g, ': <span class="n">$1</span>');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   The fake identity provider, built for real
+   ═══════════════════════════════════════════════════════════ */
+const IDP = {
+  issuer: "https://token.actions.githubusercontent.com",
+  keyA: null, kidA: null, jwkA: null, pubA: null,
+  keyB: null, kidB: null, jwkB: null, pubB: null,
+  evil: null, kidEvil: null,
+  ready: false
+};
+
+const AUDIENCE = "//iam.googleapis.com/projects/82910/locations/global/workloadIdentityPools/github/providers/actions";
+
+function basePayload(over) {
+  const now = Math.floor(Date.now() / 1000);
+  return Object.assign({
+    iss: IDP.issuer,
+    sub: "repo:acme/deployer:ref:refs/heads/main",
+    aud: AUDIENCE,
+    exp: now + 300,
+    iat: now,
+    nbf: now,
+    jti: "8f4a2e1c9b7d",
+    repository: "acme/deployer",
+    repository_owner: "acme",
+    ref: "refs/heads/main",
+    ref_type: "branch",
+    environment: "production",
+    workflow_ref: "acme/deployer/.github/workflows/deploy.yml@refs/heads/main",
+    runner_environment: "github-hosted",
+    actor: "release-bot",
+    event_name: "push"
+  }, over || {});
+}
+
+async function initIdP() {
+  const [a, b, evil] = await Promise.all([
+    crypto.subtle.generateKey(ALG, true, ["sign", "verify"]),
+    crypto.subtle.generateKey(ALG, true, ["sign", "verify"]),
+    crypto.subtle.generateKey(ALG, true, ["sign", "verify"])
+  ]);
+  IDP.keyA = a; IDP.keyB = b; IDP.evil = evil;
+  IDP.jwkA = await crypto.subtle.exportKey("jwk", a.publicKey);
+  IDP.jwkB = await crypto.subtle.exportKey("jwk", b.publicKey);
+  const jwkEvil = await crypto.subtle.exportKey("jwk", evil.publicKey);
+  IDP.kidA = await thumbprint(IDP.jwkA);
+  IDP.kidB = await thumbprint(IDP.jwkB);
+  IDP.kidEvil = await thumbprint(jwkEvil);
+  /* re-import the published JWKs, so verification really goes through the key set */
+  const imp = (jwk) => crypto.subtle.importKey("jwk",
+    { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: "RS256", use: "sig", ext: true },
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, true, ["verify"]);
+  IDP.pubA = await imp(IDP.jwkA);
+  IDP.pubB = await imp(IDP.jwkB);
+  IDP.ready = true;
+}
+
+function publicJWKS() {
+  return {
+    keys: [
+      { kty: "RSA", use: "sig", alg: "RS256", kid: IDP.kidA, n: IDP.jwkA.n, e: IDP.jwkA.e },
+      { kty: "RSA", use: "sig", alg: "RS256", kid: IDP.kidB, n: IDP.jwkB.n, e: IDP.jwkB.e }
+    ]
+  };
+}
+function keyForKid(kid) {
+  if (kid === IDP.kidA) return IDP.pubA;
+  if (kid === IDP.kidB) return IDP.pubB;
+  return null;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   01 — blast radius
+   ═══════════════════════════════════════════════════════════ */
+function initBlast() {
+  const slider = document.getElementById("blast-time");
+  const label = document.getElementById("blast-label");
+  const fedFill = document.getElementById("blast-fed");
+  const fedCap = document.getElementById("blast-fed-cap");
+  const stFill = document.getElementById("blast-static");
+  const stCap = document.getElementById("blast-static-cap");
+  const note = document.getElementById("blast-note");
+  if (!slider) return;
+
+  /* 0..100 maps onto 0..90 days, logarithmic so the first hour is visible */
+  function minutesAt(v) {
+    const frac = v / 100;
+    return Math.round(Math.pow(10, frac * 5.1) - 1); /* up to ~90 days */
+  }
+  function human(m) {
+    if (m < 60) return m + " minutes";
+    if (m < 60 * 48) return (m / 60).toFixed(1) + " hours";
+    return (m / 1440).toFixed(1) + " days";
+  }
+  function paint() {
+    const m = minutesAt(+slider.value);
+    label.textContent = "Time since leak — " + human(m);
+    const fedAlive = m < 60;
+    fedFill.style.width = fedAlive ? (100 - (m / 60) * 100) + "%" : "0%";
+    fedCap.textContent = fedAlive ? "valid for " + (60 - m) + " more minutes" : "expired";
+    fedCap.style.color = fedAlive ? "var(--good)" : "var(--fg-dimmer)";
+    stFill.style.width = "100%";
+    stCap.textContent = "valid — " + human(m) + " of access";
+    stCap.style.color = "var(--bad)";
+    if (m < 60) note.textContent = "Both credentials work. The attacker has a copy of each.";
+    else if (m < 1440) note.textContent = "The federated token died at the one-hour mark. The key file did not notice the leak.";
+    else note.textContent = "The key file is still a working production credential. Nothing expired it, because nothing can.";
+  }
+  slider.addEventListener("input", paint);
+  paint();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   02 — JWT anatomy
+   ═══════════════════════════════════════════════════════════ */
+let anatomyToken = null;
+async function renderAnatomy() {
+  const el = document.getElementById("jwt-raw");
+  const out = document.getElementById("jwt-decoded");
+  if (!el) return;
+  const header = { alg: "RS256", typ: "JWT", kid: IDP.kidA };
+  anatomyToken = await sign(header, basePayload(), IDP.keyA.privateKey);
+  const [h, p, s] = anatomyToken.split(".");
+  el.innerHTML =
+    '<span class="seg h" data-seg="h">' + esc(h) + '</span>' +
+    '<span class="dot">.</span>' +
+    '<span class="seg p" data-seg="p">' + esc(p) + '</span>' +
+    '<span class="dot">.</span>' +
+    '<span class="seg s" data-seg="s">' + esc(s) + '</span>';
+  out.innerHTML = '<span class="c">click a part above</span>';
+
+  el.querySelectorAll(".seg").forEach((n) => {
+    n.addEventListener("click", () => {
+      el.querySelectorAll(".seg").forEach((x) => x.classList.remove("sel"));
+      n.classList.add("sel");
+      const which = n.dataset.seg;
+      if (which === "s") {
+        out.innerHTML = '<span class="c">// 256 raw bytes, base64url encoded.</span>\n' +
+          '<span class="c">// Not JSON. Nothing to decode.</span>\n' +
+          '<span class="c">// RSASSA-PKCS1-v1_5 over SHA-256 of:</span>\n' +
+          '<span class="c">//   "' + esc(shorten(h, 22)) + '.' + esc(shorten(p, 22)) + '"</span>';
+      } else {
+        const obj = b64uJSON(which === "h" ? h : p);
+        out.innerHTML = jsonWire(obj);
+      }
+    });
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   03 — tampering
+   ═══════════════════════════════════════════════════════════ */
+const tam = { token: null, signedBy: "issuer" };
+
+async function tamMint(key, label) {
+  const header = { alg: "RS256", typ: "JWT", kid: label === "attacker" ? IDP.kidEvil : IDP.kidA };
+  const payload = basePayload({
+    sub: document.getElementById("tam-sub").value,
+    aud: document.getElementById("tam-aud").value,
+    repository: document.getElementById("tam-repo").value
+  });
+  tam.token = await sign(header, payload, key);
+  tam.signedBy = label;
+  await tamRender(false);
+}
+
+async function tamTamper() {
+  if (!tam.token) return;
+  const parts = tam.token.split(".");
+  const payload = b64uJSON(parts[1]) || {};
+  payload.sub = document.getElementById("tam-sub").value;
+  payload.aud = document.getElementById("tam-aud").value;
+  payload.repository = document.getElementById("tam-repo").value;
+  tam.token = parts[0] + "." + b64uStr(JSON.stringify(payload)) + "." + parts[2];
+  await tamRender(true);
+}
+
+async function tamRender(edited) {
+  const out = document.getElementById("tam-out");
+  const vd = document.getElementById("tam-verdict");
+  const parts = tam.token.split(".");
+  const header = b64uJSON(parts[0]);
+  const key = keyForKid(header.kid);
+  const ok = key ? await verify(tam.token, key) : false;
+
+  out.innerHTML =
+    '<span class="c">// header.kid</span>\n' + esc(header.kid) + "\n\n" +
+    '<span class="c">// payload (first 64 chars, base64url)</span>\n' + esc(shorten(parts[1], 64)) + "\n\n" +
+    '<span class="c">// signature (first 48 chars)</span>\n' + esc(shorten(parts[2], 48));
+
+  let msg;
+  if (!key) {
+    msg = "✗ no key in the JWKS has kid " + header.kid.slice(0, 10) + "…\n  The attacker's key was never published.";
+  } else if (ok) {
+    msg = "✓ signature valid — these claims came from the issuer";
+  } else if (edited) {
+    msg = "✗ signature invalid — the payload changed, the signature did not";
+  } else {
+    msg = "✗ signature invalid";
+  }
+  vd.textContent = msg;
+  vd.className = "verdict " + (ok ? "ok" : "err");
+}
+
+function initTamper() {
+  const ids = ["tam-sub", "tam-aud", "tam-repo"];
+  ids.forEach((id) => {
+    const n = document.getElementById(id);
+    if (n) n.addEventListener("input", tamTamper);
+  });
+  const rs = document.getElementById("tam-resign");
+  const at = document.getElementById("tam-attacker");
+  const rt = document.getElementById("tam-reset");
+  if (rs) rs.addEventListener("click", () => tamMint(IDP.keyA.privateKey, "issuer"));
+  if (at) at.addEventListener("click", () => tamMint(IDP.evil.privateKey, "attacker"));
+  if (rt) rt.addEventListener("click", () => {
+    document.getElementById("tam-sub").value = "repo:acme/deployer:ref:refs/heads/main";
+    document.getElementById("tam-aud").value = AUDIENCE;
+    document.getElementById("tam-repo").value = "acme/deployer";
+    tamMint(IDP.keyA.privateKey, "issuer");
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   04 — discovery and kid lookup
+   ═══════════════════════════════════════════════════════════ */
+function renderDiscovery() {
+  const el = document.getElementById("disco-doc");
+  if (!el) return;
+  el.innerHTML =
+    '<span class="c">GET ' + IDP.issuer + '/.well-known/openid-configuration</span>\n\n' +
+    jsonWire({
+      issuer: IDP.issuer,
+      jwks_uri: IDP.issuer + "/.well-known/jwks",
+      authorization_endpoint: IDP.issuer + "/authorize",
+      token_endpoint: IDP.issuer + "/token",
+      response_types_supported: ["id_token"],
+      subject_types_supported: ["public", "pairwise"],
+      id_token_signing_alg_values_supported: ["RS256"],
+      claims_supported: ["sub", "aud", "exp", "iat", "iss", "jti", "nbf", "repository", "ref", "environment"],
+      scopes_supported: ["openid"]
+    });
+}
+
+let kidMode = "a";
+function renderKid() {
+  const hdr = document.getElementById("kid-header");
+  const list = document.getElementById("kid-keys");
+  const vd = document.getElementById("kid-verdict");
+  if (!hdr) return;
+  const kid = kidMode === "a" ? IDP.kidA : kidMode === "b" ? IDP.kidB : "Zm9yZ2VkLWtpZA";
+  hdr.innerHTML = jsonWire({ alg: "RS256", typ: "JWT", kid: kid });
+
+  const jwks = publicJWKS();
+  list.innerHTML = jwks.keys.map((k) => {
+    const hit = k.kid === kid;
+    return '<div class="keyrow' + (hit ? " match" : "") + '">' +
+      '<span class="kv">kid</span> <span class="kid">' + esc(k.kid) + '</span><br/>' +
+      '<span class="kv">kty</span> ' + k.kty + '  <span class="kv">alg</span> ' + k.alg + '  <span class="kv">use</span> ' + k.use + '<br/>' +
+      '<span class="kv">n</span> ' + esc(shorten(k.n, 44)) +
+      '</div>';
+  }).join("");
+
+  const found = jwks.keys.some((k) => k.kid === kid);
+  vd.textContent = found
+    ? "✓ key found — verification proceeds with this key alone"
+    : "✗ no key with that kid — reject the token. Refresh the key set once, then reject again.";
+  vd.className = "verdict " + (found ? "ok" : "err");
+}
+function initKid() {
+  const map = { "kid-a": "a", "kid-b": "b", "kid-x": "x" };
+  Object.keys(map).forEach((id) => {
+    const n = document.getElementById(id);
+    if (!n) return;
+    n.addEventListener("click", () => {
+      kidMode = map[id];
+      Object.keys(map).forEach((o) => document.getElementById(o).classList.remove("active"));
+      n.classList.add("active");
+      renderKid();
+    });
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   05 — PKCE authorization code flow
+   ═══════════════════════════════════════════════════════════ */
+const PKCE = { verifier: null, challenge: null, code: null, state: null, nonce: null, step: 0, steps: [] };
+
+function randStr(n) {
+  const b = new Uint8Array(n);
+  crypto.getRandomValues(b);
+  return b64u(b).slice(0, n);
+}
+async function s256(v) {
+  const d = await crypto.subtle.digest("SHA-256", ENC.encode(v));
+  return b64u(d);
+}
+
+async function buildPkceSteps() {
+  PKCE.verifier = randStr(43);
+  PKCE.challenge = await s256(PKCE.verifier);
+  PKCE.code = randStr(24);
+  PKCE.state = randStr(16);
+  PKCE.nonce = randStr(16);
+
+  const idTokenHeader = { alg: "RS256", typ: "JWT", kid: IDP.kidA };
+  const now = Math.floor(Date.now() / 1000);
+  const idTokenPayload = {
+    iss: "https://accounts.example.com",
+    sub: "9f1c2d7e-55a1-4b03-9d2c-7c0a1e3f8b44",
+    aud: "deploy-console",
+    exp: now + 3600,
+    iat: now,
+    nonce: PKCE.nonce,
+    email: "operator@example.com",
+    email_verified: true
+  };
+  const idToken = await sign(idTokenHeader, idTokenPayload, IDP.keyA.privateKey);
+
+  PKCE.steps = [
+    {
+      who: "client",
+      ttl: "Generate a verifier, hash it",
+      body: "The client makes a high-entropy random string, then hashes it. The hash travels first. The string itself stays in memory.",
+      wire:
+        '<span class="c">// generated in this tab, just now</span>\n' +
+        'code_verifier  = <span class="s">"' + esc(PKCE.verifier) + '"</span>\n' +
+        'code_challenge = BASE64URL(SHA256(code_verifier))\n' +
+        '               = <span class="s">"' + esc(PKCE.challenge) + '"</span>\n' +
+        'code_challenge_method = <span class="s">"S256"</span>'
+    },
+    {
+      who: "client → browser",
+      ttl: "Redirect to the authorization endpoint",
+      body: "The client sends the user to the provider. Note that no secret appears in this URL. Everything here is public.",
+      wire:
+        'GET https://accounts.example.com/authorize\n' +
+        '  ?<span class="k">response_type</span>=<span class="s">code</span>\n' +
+        '  &amp;<span class="k">client_id</span>=<span class="s">deploy-console</span>\n' +
+        '  &amp;<span class="k">redirect_uri</span>=<span class="s">https://console.example.com/cb</span>\n' +
+        '  &amp;<span class="k">scope</span>=<span class="s">openid%20email</span>\n' +
+        '  &amp;<span class="k">state</span>=<span class="s">' + esc(PKCE.state) + '</span>\n' +
+        '  &amp;<span class="k">nonce</span>=<span class="s">' + esc(PKCE.nonce) + '</span>\n' +
+        '  &amp;<span class="k">code_challenge</span>=<span class="s">' + esc(PKCE.challenge) + '</span>\n' +
+        '  &amp;<span class="k">code_challenge_method</span>=<span class="s">S256</span>'
+    },
+    {
+      who: "provider",
+      ttl: "Authenticate the user",
+      body: "Password, passkey, or an existing session. This step is entirely between the user and the provider. The client never sees the credential.",
+      wire: '<span class="c">// the client learns nothing about how this happened,</span>\n' +
+            '<span class="c">// which is the point of the whole design</span>'
+    },
+    {
+      who: "provider → browser",
+      ttl: "Redirect back with a code",
+      body: "The code is short-lived and single-use. It is also visible in browser history and server logs, which is exactly why it is useless on its own.",
+      wire:
+        '302 Found\n' +
+        'Location: https://console.example.com/cb\n' +
+        '  ?<span class="k">code</span>=<span class="s">' + esc(PKCE.code) + '</span>\n' +
+        '  &amp;<span class="k">state</span>=<span class="s">' + esc(PKCE.state) + '</span>\n\n' +
+        '<span class="c">// the client compares state against what it stored.</span>\n' +
+        '<span class="c">// a mismatch means CSRF. abort.</span>'
+    },
+    {
+      who: "client → provider",
+      ttl: "Exchange the code, with the verifier",
+      body: "The back channel. This request goes server to server over TLS, and it carries the verifier for the first time.",
+      wire:
+        'POST https://accounts.example.com/token\n' +
+        'Content-Type: application/x-www-form-urlencoded\n\n' +
+        '<span class="k">grant_type</span>=<span class="s">authorization_code</span>\n' +
+        '&amp;<span class="k">code</span>=<span class="s">' + esc(PKCE.code) + '</span>\n' +
+        '&amp;<span class="k">redirect_uri</span>=<span class="s">https://console.example.com/cb</span>\n' +
+        '&amp;<span class="k">client_id</span>=<span class="s">deploy-console</span>\n' +
+        '&amp;<span class="hl">code_verifier</span>=<span class="s">' + esc(PKCE.verifier) + '</span>'
+    },
+    {
+      who: "provider",
+      ttl: "Check the hash, then issue",
+      body: "The provider hashes the verifier it just received and compares it against the challenge from step 2. A stolen code fails here.",
+      wire:
+        'SHA256(<span class="hl">code_verifier</span>) == stored code_challenge ?\n' +
+        '  <span class="s">' + esc(shorten(PKCE.challenge, 30)) + '</span> == <span class="s">' + esc(shorten(PKCE.challenge, 30)) + '</span>  <span class="c">✓</span>\n\n' +
+        '<span class="c">// an attacker who stole only the code gets:</span>\n' +
+        '  <span class="c">400 invalid_grant</span>'
+    },
+    {
+      who: "provider → client",
+      ttl: "Two tokens, two jobs",
+      body: "The access token is for calling APIs. The ID token is for the client to read. Validate the ID token before you trust a single claim in it.",
+      wire:
+        '200 OK\n' +
+        '{\n' +
+        '  <span class="k">"token_type"</span>: <span class="s">"Bearer"</span>,\n' +
+        '  <span class="k">"expires_in"</span>: <span class="n">3600</span>,\n' +
+        '  <span class="k">"access_token"</span>: <span class="s">"ya29.' + esc(randStr(18)) + '"</span>,  <span class="c">// opaque. do not parse.</span>\n' +
+        '  <span class="k">"id_token"</span>: <span class="s">"' + esc(shorten(idToken, 52)) + '"</span>,\n' +
+        '  <span class="k">"refresh_token"</span>: <span class="s">"1//' + esc(randStr(16)) + '"</span>\n' +
+        '}'
+    }
+  ];
+}
+
+function renderPkce() {
+  const wrap = document.getElementById("pkce-flow");
+  const status = document.getElementById("pkce-status");
+  if (!wrap) return;
+  wrap.innerHTML = PKCE.steps.map((s, i) => {
+    const cls = i < PKCE.step ? "done" : i === PKCE.step ? "on" : "";
+    return '<div class="fstep ' + cls + '">' +
+      '<div class="num">' + (i < PKCE.step ? "✓" : i + 1) + '</div>' +
+      '<div>' +
+        '<div class="who">' + esc(s.who) + '</div>' +
+        '<div class="ttl">' + esc(s.ttl) + '</div>' +
+        '<div class="body">' + esc(s.body) + '</div>' +
+        (i <= PKCE.step ? '<pre class="wire">' + s.wire + '</pre>' : '') +
+      '</div></div>';
+  }).join("");
+  status.textContent = "step " + Math.min(PKCE.step + 1, PKCE.steps.length) + " of " + PKCE.steps.length;
+  const btn = document.getElementById("pkce-step");
+  btn.disabled = PKCE.step >= PKCE.steps.length - 1;
+}
+
+function initPkce() {
+  const next = document.getElementById("pkce-step");
+  const reset = document.getElementById("pkce-reset");
+  if (next) next.addEventListener("click", () => { if (PKCE.step < PKCE.steps.length - 1) { PKCE.step++; renderPkce(); } });
+  if (reset) reset.addEventListener("click", async () => { await buildPkceSteps(); PKCE.step = 0; renderPkce(); });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   06 — the validator
+   ═══════════════════════════════════════════════════════════ */
+const BREAKS = [
+  { id: "alg",   label: "alg: none" },
+  { id: "kid",   label: "unknown kid" },
+  { id: "tamper",label: "payload tampered" },
+  { id: "iss",   label: "wrong issuer" },
+  { id: "aud",   label: "wrong audience" },
+  { id: "exp",   label: "expired" },
+  { id: "nbf",   label: "not yet valid" },
+  { id: "nonce", label: "replayed nonce" }
+];
+const breakState = {};
+BREAKS.forEach((b) => (breakState[b.id] = false));
+
+const VERIFIER_CONFIG = {
+  issuer: IDP.issuer,
+  audience: AUDIENCE,
+  algorithms: ["RS256"],
+  jwks_uri: "(from discovery)",
+  clock_skew_seconds: 60,
+  expected_nonce: "n-7c1a90ef"
+};
+
+async function buildTestToken() {
+  const now = Math.floor(Date.now() / 1000);
+  const header = { alg: "RS256", typ: "JWT", kid: IDP.kidA };
+  const payload = basePayload({ nonce: VERIFIER_CONFIG.expected_nonce });
+
+  if (breakState.iss) payload.iss = "https://token.actions.githubusercontent.com.evil.example";
+  if (breakState.aud) payload.aud = "//iam.googleapis.com/projects/99999/locations/global/workloadIdentityPools/other/providers/x";
+  if (breakState.exp) { payload.exp = now - 600; payload.iat = now - 900; }
+  if (breakState.nbf) payload.nbf = now + 600;
+  if (breakState.nonce) payload.nonce = "n-replayed-0001";
+  if (breakState.kid) header.kid = "Zm9yZ2VkLWtpZA";
+
+  if (breakState.alg) {
+    const h = b64uStr(JSON.stringify({ alg: "none", typ: "JWT" }));
+    const p = b64uStr(JSON.stringify(payload));
+    return h + "." + p + ".";
+  }
+  let token = await sign(header, payload, IDP.keyA.privateKey);
+  if (breakState.tamper) {
+    const parts = token.split(".");
+    const pl = b64uJSON(parts[1]);
+    pl.sub = "repo:acme/deployer:ref:refs/heads/attacker-branch";
+    token = parts[0] + "." + b64uStr(JSON.stringify(pl)) + "." + parts[2];
+  }
+  return token;
+}
+
+async function validateToken(token, cfg) {
+  const out = [];
+  const now = Math.floor(Date.now() / 1000);
+  const skew = cfg.clock_skew_seconds;
+  const push = (name, ok, detail, skipped) => out.push({ name, ok, detail, skipped: !!skipped });
+
+  const parts = token.split(".");
+  const structOk = parts.length === 3;
+  push("structure", structOk, structOk ? "three dot-separated segments" : "not a compact JWS");
+  if (!structOk) return out;
+
+  const header = b64uJSON(parts[0]);
+  const payload = b64uJSON(parts[1]);
+  if (!header || !payload) {
+    push("decode", false, "header or payload is not JSON");
+    return out;
+  }
+
+  const algOk = cfg.algorithms.indexOf(header.alg) !== -1;
+  push("alg allowlist", algOk, algOk ? header.alg + " is allowed" : 'alg "' + header.alg + '" rejected before anything else');
+  if (!algOk) {
+    ["key lookup", "signature", "iss", "aud", "exp", "nbf", "nonce"].forEach((n) => push(n, false, "not reached", true));
+    return out;
+  }
+
+  const key = keyForKid(header.kid);
+  push("key lookup", !!key, key ? "kid " + shorten(header.kid, 12) + " found in the key set" : "kid " + shorten(header.kid, 12) + " not in the key set");
+  if (!key) {
+    ["signature", "iss", "aud", "exp", "nbf", "nonce"].forEach((n) => push(n, false, "not reached", true));
+    return out;
+  }
+
+  const sigOk = await verify(token, key);
+  push("signature", sigOk, sigOk ? "RS256 verified over header.payload" : "bytes do not match the signature");
+  if (!sigOk) {
+    ["iss", "aud", "exp", "nbf", "nonce"].forEach((n) => push(n, false, "not reached", true));
+    return out;
+  }
+
+  const issOk = payload.iss === cfg.issuer;
+  push("iss", issOk, issOk ? "exact match" : "got " + shorten(payload.iss, 46));
+
+  const auds = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  const audOk = auds.indexOf(cfg.audience) !== -1;
+  push("aud", audOk, audOk ? "this verifier is an intended audience" : "token is addressed to " + shorten(auds[0], 46));
+
+  const expOk = typeof payload.exp === "number" && payload.exp + skew > now;
+  push("exp", expOk, expOk ? (payload.exp - now) + "s of life remaining" : "expired " + (now - payload.exp) + "s ago");
+
+  const nbfOk = typeof payload.nbf !== "number" || payload.nbf - skew <= now;
+  push("nbf", nbfOk, nbfOk ? "token is in its validity window" : "not valid for another " + (payload.nbf - now) + "s");
+
+  const nonceOk = payload.nonce === cfg.expected_nonce;
+  push("nonce", nonceOk, nonceOk ? "matches the stored value" : "got " + payload.nonce + ", stored " + cfg.expected_nonce);
+
+  return out;
+}
+
+async function runValidator() {
+  const token = await buildTestToken();
+  const results = await validateToken(token, VERIFIER_CONFIG);
+  const parts = token.split(".");
+
+  document.getElementById("val-token").innerHTML =
+    '<span class="c">// header</span>\n' + jsonWire(b64uJSON(parts[0]) || {}) +
+    '\n\n<span class="c">// payload (abridged)</span>\n' + jsonWire((function () {
+      const p = b64uJSON(parts[1]) || {};
+      return { iss: p.iss, sub: p.sub, aud: shorten(String(p.aud), 54), exp: p.exp, nbf: p.nbf, nonce: p.nonce };
+    })());
+
+  document.getElementById("val-config").innerHTML = jsonWire({
+    issuer: VERIFIER_CONFIG.issuer,
+    audience: shorten(VERIFIER_CONFIG.audience, 54),
+    algorithms: VERIFIER_CONFIG.algorithms,
+    clock_skew_seconds: VERIFIER_CONFIG.clock_skew_seconds,
+    expected_nonce: VERIFIER_CONFIG.expected_nonce
+  });
+
+  document.getElementById("val-checks").innerHTML = results.map((r) => {
+    const cls = r.skipped ? "skip" : r.ok ? "ok" : "err";
+    const mark = r.skipped ? "–" : r.ok ? "✓" : "✗";
+    return '<div class="chk ' + cls + '">' +
+      '<div class="mk">' + mark + '</div>' +
+      '<div><div class="nmx">' + esc(r.name) + '</div>' +
+      '<div class="dt' + (r.ok || r.skipped ? "" : " bad") + '">' + esc(r.detail) + '</div></div>' +
+      '<div></div></div>';
+  }).join("");
+
+  const firstFail = results.filter((r) => !r.ok && !r.skipped)[0];
+  const vd = document.getElementById("val-verdict");
+  if (!firstFail) {
+    vd.textContent = "✓ token accepted — all nine checks passed";
+    vd.className = "verdict ok";
+  } else {
+    vd.textContent = "✗ token rejected at: " + firstFail.name;
+    vd.className = "verdict err";
+  }
+}
+
+function initValidator() {
+  const wrap = document.getElementById("val-toggles");
+  if (!wrap) return;
+  wrap.innerHTML = BREAKS.map((b) =>
+    '<div class="tgl" data-brk="' + b.id + '"><div class="box"></div>' + esc(b.label) + '</div>'
+  ).join("");
+  wrap.querySelectorAll(".tgl").forEach((n) => {
+    n.addEventListener("click", () => {
+      const id = n.dataset.brk;
+      breakState[id] = !breakState[id];
+      n.classList.toggle("on", breakState[id]);
+      runValidator();
+    });
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   07 — CI identity providers
+   ═══════════════════════════════════════════════════════════ */
+const CI_PLATFORMS = [
+  {
+    id: "gha",
+    name: "GitHub Actions",
+    issuer: "https://token.actions.githubusercontent.com",
+    note: "The runner reaches a local token service. The job must ask for the permission explicitly, and the default is no token at all.",
+    config:
+      '<span class="c"># .github/workflows/deploy.yml</span>\n' +
+      '<span class="k">permissions</span>:\n' +
+      '  <span class="hl">id-token</span>: <span class="s">write</span>   <span class="c"># without this, no token is minted</span>\n' +
+      '  <span class="k">contents</span>: <span class="s">read</span>\n\n' +
+      '<span class="k">jobs</span>:\n' +
+      '  <span class="k">deploy</span>:\n' +
+      '    <span class="k">runs-on</span>: <span class="s">ubuntu-latest</span>\n' +
+      '    <span class="k">steps</span>:\n' +
+      '      - <span class="k">uses</span>: <span class="s">google-github-actions/auth@v2</span>\n' +
+      '        <span class="k">with</span>:\n' +
+      '          <span class="k">workload_identity_provider</span>: <span class="s">projects/82910/locations/global/workloadIdentityPools/github/providers/actions</span>\n' +
+      '          <span class="k">service_account</span>: <span class="s">deployer@acme-prod.iam.gserviceaccount.com</span>',
+    fetch:
+      '<span class="c"># what the action does under the hood</span>\n' +
+      'curl -sH "Authorization: bearer <span class="hl">$ACTIONS_ID_TOKEN_REQUEST_TOKEN</span>" \\\n' +
+      '  "<span class="hl">$ACTIONS_ID_TOKEN_REQUEST_URL</span>&amp;audience=my-audience" | jq -r .value\n\n' +
+      '<span class="c"># both variables exist only inside a job with id-token: write</span>',
+    claims: {
+      iss: "https://token.actions.githubusercontent.com",
+      sub: "repo:acme@123456/deployer@456789:ref:refs/heads/main",
+      aud: "https://github.com/acme",
+      jti: "b2f1c9e0-4d7a-4a3e-9f0c-1e2d3c4b5a69",
+      repository: "acme/deployer",
+      repository_id: "456789",
+      repository_owner: "acme",
+      repository_owner_id: "123456",
+      repository_visibility: "private",
+      ref: "refs/heads/main",
+      ref_type: "branch",
+      environment: "production",
+      workflow_ref: "acme/deployer/.github/workflows/deploy.yml@refs/heads/main",
+      job_workflow_ref: "acme/deployer/.github/workflows/deploy.yml@refs/heads/main",
+      runner_environment: "github-hosted",
+      actor: "release-bot",
+      actor_id: "583231",
+      event_name: "push"
+    },
+    subs: [
+      ["immutable default — repositories created after 15 July 2026", "repo:OWNER@OWNER-ID/REPO@REPO-ID:ref:refs/heads/BRANCH"],
+      ["legacy default — repositories created before that date", "repo:ORG/REPO:ref:refs/heads/BRANCH"],
+      ["tag", "repo:ORG/REPO:ref:refs/tags/TAG"],
+      ["environment — takes precedence over every form below", "repo:ORG/REPO:environment:NAME"],
+      ["pull request — only when the job names no environment", "repo:ORG/REPO:pull_request"],
+      ["a : inside a value is escaped", "repo:ORG/REPO:environment:Production%3AV1"],
+      ["reusable workflow — no default form exists; only a custom template produces this", "repo:ORG/REPO:environment:prod:job_workflow_ref:ORG/REPO/.github/workflows/oidc.yml@refs/heads/main"]
+    ],
+    gotcha: "The subject format depends on how the job was triggered. An environment reference replaces the branch form entirely, so a policy written against refs/heads/main stops matching the moment somebody adds an environment to the job. The audience defaults to the repository owner URL, which is identical for every repository in the organization. Set an explicit audience."
+  },
+  {
+    id: "glci",
+    name: "GitLab CI",
+    issuer: "https://gitlab.com",
+    note: "GitLab mints tokens through the id_tokens keyword. Each token gets a name, and the job reads it from an environment variable of that name.",
+    config:
+      '<span class="c"># .gitlab-ci.yml</span>\n' +
+      '<span class="k">deploy</span>:\n' +
+      '  <span class="k">id_tokens</span>:\n' +
+      '    <span class="hl">GCP_ID_TOKEN</span>:\n' +
+      '      <span class="k">aud</span>: <span class="s">//iam.googleapis.com/projects/82910/locations/global/workloadIdentityPools/gitlab/providers/main</span>\n' +
+      '  <span class="k">script</span>:\n' +
+      '    - echo "$GCP_ID_TOKEN" &gt; /tmp/token.jwt\n' +
+      '    - gcloud auth login --cred-file=/tmp/creds.json',
+    fetch:
+      '<span class="c"># no HTTP call needed — the variable is already populated</span>\n' +
+      'echo "$GCP_ID_TOKEN" | cut -d. -f2 | base64 -d | jq .\n\n' +
+      '<span class="c"># the audience is fixed per token at pipeline definition time</span>',
+    claims: {
+      iss: "https://gitlab.com",
+      sub: "project_path:acme/deployer:ref_type:branch:ref:main",
+      aud: "//iam.googleapis.com/projects/82910/locations/global/workloadIdentityPools/gitlab/providers/main",
+      project_path: "acme/deployer",
+      project_id: "4417392",
+      namespace_path: "acme",
+      ref: "main",
+      ref_type: "branch",
+      ref_protected: "true",
+      environment: "production",
+      environment_protected: "true",
+      user_login: "release-bot",
+      pipeline_source: "push"
+    },
+    subs: [
+      ["branch", "project_path:GROUP/PROJECT:ref_type:branch:ref:BRANCH"],
+      ["tag", "project_path:GROUP/PROJECT:ref_type:tag:ref:TAG"]
+    ],
+    gotcha: "Match on ref_protected and environment_protected, not on the branch name alone. A protected branch is the only one with an access rule behind it. The project_id claim is stable across renames, and project_path is not."
+  },
+  {
+    id: "k8s",
+    name: "Kubernetes",
+    issuer: "https://container.googleapis.com/v1/projects/…/clusters/…",
+    note: "A projected service account token is an OIDC token signed by the cluster. The kubelet rotates it on the volume, so the application must re-read the file.",
+    config:
+      '<span class="c"># the pod asks for an audience-scoped, short-lived token</span>\n' +
+      '<span class="k">volumes</span>:\n' +
+      '  - <span class="k">name</span>: <span class="s">token</span>\n' +
+      '    <span class="k">projected</span>:\n' +
+      '      <span class="k">sources</span>:\n' +
+      '        - <span class="k">serviceAccountToken</span>:\n' +
+      '            <span class="hl">audience</span>: <span class="s">//iam.googleapis.com/projects/82910/…/providers/k8s</span>\n' +
+      '            <span class="hl">expirationSeconds</span>: <span class="n">3600</span>\n' +
+      '            <span class="k">path</span>: <span class="s">token</span>',
+    fetch:
+      '<span class="c"># the file is rotated in place at roughly 80% of its lifetime</span>\n' +
+      'cat /var/run/secrets/tokens/token\n\n' +
+      '<span class="c"># read it per request. caching the string for an hour will break you.</span>\n' +
+      '<span class="c"># the cluster OIDC discovery document:</span>\n' +
+      'kubectl get --raw /.well-known/openid-configuration | jq .',
+    claims: {
+      iss: "https://container.googleapis.com/v1/projects/acme-prod/locations/europe-west1/clusters/prd",
+      sub: "system:serviceaccount:payments:deployer",
+      aud: ["//iam.googleapis.com/projects/82910/locations/global/workloadIdentityPools/k8s/providers/gke"],
+      "kubernetes.io": {
+        namespace: "payments",
+        serviceaccount: { name: "deployer", uid: "0b2a1e77-9c3d-4f11-8a62-5c1d9e0a4b73" },
+        pod: { name: "deployer-7d9f4c6b8-x2kqv" }
+      },
+      exp: 1796000000,
+      iat: 1795996400
+    },
+    subs: [
+      ["service account", "system:serviceaccount:NAMESPACE:NAME"]
+    ],
+    gotcha: "The subject names a namespace and a service account, and nothing else. Anybody who can create a pod in that namespace gets that identity. Treat namespace create permission as equal to the cloud roles bound to its service accounts."
+  }
+];
+
+let ciActive = 0;
+function renderCI() {
+  const tabs = document.getElementById("ci-tabs");
+  const body = document.getElementById("ci-body");
+  if (!tabs) return;
+  tabs.innerHTML = CI_PLATFORMS.map((p, i) =>
+    '<button data-ci="' + i + '"' + (i === ciActive ? ' class="active"' : "") + ">" + esc(p.name) + "</button>"
+  ).join("");
+  tabs.querySelectorAll("button").forEach((b) => {
+    b.addEventListener("click", () => { ciActive = +b.dataset.ci; renderCI(); });
+  });
+
+  const p = CI_PLATFORMS[ciActive];
+  body.innerHTML =
+    '<p style="font-size:14px;color:var(--fg-dim);max-width:none">' + esc(p.note) + "</p>" +
+    '<div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin:16px 0 6px">issuer</div>' +
+    '<pre class="wire">' + esc(p.issuer) + "</pre>" +
+    '<div class="grid-2" style="margin-top:16px">' +
+      '<div><div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin-bottom:6px">how the job asks</div>' +
+      '<pre class="wire">' + p.config + "</pre>" +
+      '<div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin:14px 0 6px">how to see it</div>' +
+      '<pre class="wire">' + p.fetch + "</pre></div>" +
+      '<div><div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin-bottom:6px">token payload</div>' +
+      '<pre class="wire">' + jsonWire(p.claims) + "</pre>" +
+      '<div class="nm" style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--fg-dimmer);margin:14px 0 6px">subject formats</div>' +
+      '<pre class="wire">' + p.subs.map((s) => '<span class="c">' + esc(s[0]) + '</span>\n' + esc(s[1])).join("\n\n") + "</pre></div>" +
+    "</div>" +
+    '<div class="callout warn" style="max-width:none"><strong>Gotcha.</strong> ' + esc(p.gotcha) + "</div>";
+}
+
+/* ═══════════════════════════════════════════════════════════
+   08 — STS request builder
+   ═══════════════════════════════════════════════════════════ */
+function renderSts() {
+  const req = document.getElementById("sts-req");
+  if (!req) return;
+  const stt = document.getElementById("sts-stt").value;
+  const rtt = document.getElementById("sts-rtt").value;
+  const aud = document.getElementById("sts-aud").value;
+  const scope = document.getElementById("sts-scope").value;
+  const mode = document.getElementById("sts-mode").value;
+
+  /* the generic spec shape: form-encoded, snake_case */
+  let rfc =
+    'POST /token HTTP/1.1\n' +
+    'Content-Type: application/x-www-form-urlencoded\n\n' +
+    '<span class="k">grant_type</span>=<span class="s">urn:ietf:params:oauth:grant-type:token-exchange</span>\n' +
+    '&amp;<span class="k">audience</span>=<span class="s">' + esc(shorten(aud, 54)) + '</span>\n' +
+    '&amp;<span class="k">scope</span>=<span class="s">' + esc(shorten(scope, 54)) + '</span>\n' +
+    '&amp;<span class="k">requested_token_type</span>=<span class="s">' + esc(rtt) + '</span>\n' +
+    '&amp;<span class="k">subject_token</span>=<span class="s">eyJhbGciOiJSUzI1NiIsImtpZCI6…</span>\n' +
+    '&amp;<span class="k">subject_token_type</span>=<span class="s">' + esc(stt) + '</span>';
+  if (mode === "del") {
+    rfc += '\n&amp;<span class="hl">actor_token</span>=<span class="s">eyJhbGciOiJSUzI1NiIsImtpZCI6…</span>\n' +
+           '&amp;<span class="hl">actor_token_type</span>=<span class="s">urn:ietf:params:oauth:token-type:jwt</span>';
+  }
+  document.getElementById("sts-rfc").innerHTML = rfc;
+
+  /* Google's REST surface: JSON body, camelCase field names */
+  let lines =
+    'POST https://sts.googleapis.com/v1/token\n' +
+    '<span class="c">// send no Authorization header — it makes the call fail</span>\n' +
+    '{\n' +
+    '  <span class="hl">"grantType"</span>:           <span class="s">"urn:ietf:params:oauth:grant-type:token-exchange"</span>,\n' +
+    '  <span class="k">"audience"</span>:            <span class="s">"' + esc(shorten(aud, 58)) + '"</span>,\n' +
+    '  <span class="k">"scope"</span>:               <span class="s">"' + esc(shorten(scope, 58)) + '"</span>,\n' +
+    '  <span class="hl">"requestedTokenType"</span>:  <span class="s">"' + esc(rtt) + '"</span>,\n' +
+    '  <span class="hl">"subjectToken"</span>:        <span class="s">"eyJhbGciOiJSUzI1NiIsImtpZCI6…"</span>,  <span class="c">// the CI token</span>\n' +
+    '  <span class="hl">"subjectTokenType"</span>:    <span class="s">"' + esc(stt) + '"</span>';
+  if (mode === "del") {
+    lines += ',\n  <span class="hl">"actorToken"</span>:          <span class="s">"eyJhbGciOiJSUzI1NiIsImtpZCI6…"</span>,  <span class="c">// who is acting</span>\n' +
+             '  <span class="hl">"actorTokenType"</span>:      <span class="s">"urn:ietf:params:oauth:token-type:jwt"</span>';
+  }
+  lines += "\n}";
+  req.innerHTML = lines;
+
+  const boundary = rtt.indexOf("access_boundary") !== -1;
+  const body = {
+    access_token: "ya29.d.c0ABfr3ZB1k…",
+    issued_token_type: rtt,
+    token_type: "Bearer",
+    expires_in: 3600
+  };
+  if (boundary) body.access_boundary_session_key = "DK5rT3b1pQ8…";
+  document.getElementById("sts-res").innerHTML =
+    '200 OK\n' + jsonWire(body) +
+    '\n\n<span class="c">// a new credential in the target domain.</span>\n' +
+    '<span class="c">// different issuer, different audience, one hour of life.</span>\n' +
+    '<span class="c">// issued_token_type always equals requested_token_type.</span>' +
+    (mode === "del"
+      ? '\n<span class="c">// the result carries an "act" claim naming the actor.</span>'
+      : '\n<span class="c">// impersonation: the original caller is not recorded in the token.</span>');
+}
+function initSts() {
+  ["sts-stt", "sts-rtt", "sts-aud", "sts-scope", "sts-mode"].forEach((id) => {
+    const n = document.getElementById(id);
+    if (n) n.addEventListener("input", renderSts);
+    if (n) n.addEventListener("change", renderSts);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   09 — attribute mapping playground
+   ═══════════════════════════════════════════════════════════ */
+const POOL_PREFIX = "principal://iam.googleapis.com/projects/82910/locations/global/workloadIdentityPools/github";
+const SET_PREFIX = "principalSet://iam.googleapis.com/projects/82910/locations/global/workloadIdentityPools/github";
+
+const MAP_DEMOS = {
+  good: {
+    claims: {
+      sub: "repo:acme@123456/deployer@456789:ref:refs/heads/main",
+      repository: "acme/deployer",
+      repository_id: "456789",
+      repository_owner: "acme",
+      repository_owner_id: "123456",
+      ref: "refs/heads/main",
+      environment: "production"
+    },
+    mapping: "google.subject = assertion.sub\nattribute.repo_id = assertion.repository_id\nattribute.owner_id = assertion.repository_owner_id",
+    cond: 'assertion.repository_owner_id == "123456" && assertion.ref == "refs/heads/main"',
+    bindings: [
+      SET_PREFIX + "/attribute.repo_id/456789"
+    ],
+    note: "Identifier-based mapping, which is Google's own recommendation. A rename cannot move this binding."
+  },
+  wild: {
+    claims: {
+      sub: "repo:acme/scratch-pad:ref:refs/heads/experiment",
+      repository: "acme/scratch-pad",
+      repository_owner: "acme",
+      ref: "refs/heads/experiment",
+      environment: ""
+    },
+    mapping: "google.subject = assertion.sub\nattribute.repository = assertion.repository\nattribute.owner = assertion.repository_owner",
+    cond: "",
+    bindings: [
+      SET_PREFIX + "/attribute.owner/acme"
+    ],
+    note: "The binding grants the whole organization. Any repository, any branch, any contributor who can push."
+  },
+  nocond: {
+    claims: {
+      sub: "repo:acme/deployer:ref:refs/heads/dependabot/npm/lodash",
+      repository: "acme/deployer",
+      repository_owner: "acme",
+      ref: "refs/heads/dependabot/npm/lodash",
+      environment: ""
+    },
+    mapping: "google.subject = assertion.sub\nattribute.repository = assertion.repository",
+    cond: "",
+    bindings: [
+      SET_PREFIX + "/attribute.repository/acme/deployer"
+    ],
+    note: "The right repository, the wrong branch. Without a condition on the ref, every branch in the repository holds production access."
+  },
+  fork: {
+    claims: {
+      sub: "repo:attacker/deployer:ref:refs/heads/main",
+      repository: "attacker/deployer",
+      repository_owner: "attacker",
+      ref: "refs/heads/main",
+      environment: "production"
+    },
+    mapping: "google.subject = assertion.sub\nattribute.repository = assertion.repository\nattribute.environment = assertion.environment",
+    cond: 'assertion.repository == "acme/deployer"',
+    bindings: [
+      SET_PREFIX + "/attribute.environment/production"
+    ],
+    note: "The condition saves this one. Remove it, and a binding on the environment attribute alone trusts anybody who names an environment 'production'."
+  }
+};
+
+function getPath(obj, path) {
+  const parts = path.split(".");
+  let cur = obj;
+  for (let i = 0; i < parts.length; i++) {
+    if (cur === null || typeof cur !== "object") return undefined;
+    cur = cur[parts[i]];
+  }
+  return cur;
+}
+
+/* evaluate "assertion.x", a quoted literal, or a + concatenation of those */
+function evalExpr(expr, claims) {
+  const terms = expr.split("+").map((t) => t.trim());
+  let out = "";
+  for (const t of terms) {
+    if (!t) continue;
+    const q = t.match(/^"([^"]*)"$/) || t.match(/^'([^']*)'$/);
+    if (q) { out += q[1]; continue; }
+    if (t.indexOf("assertion.") === 0) {
+      const v = getPath(claims, t.slice("assertion.".length));
+      if (v === undefined) return { err: "no claim named " + t.slice("assertion.".length) };
+      out += String(v);
+      continue;
+    }
+    return { err: "unsupported expression: " + t };
+  }
+  return { val: out };
+}
+
+/* a small subset of CEL: comparisons joined by && or ||, plus startsWith and in */
+function evalCondition(cond, claims, attrs) {
+  if (!cond.trim()) return { val: true, why: "no condition configured — every token from this issuer is accepted" };
+  const orParts = cond.split("||");
+  const reasons = [];
+  let any = false;
+  for (const orPart of orParts) {
+    const andParts = orPart.split("&&");
+    let all = true;
+    for (const raw of andParts) {
+      const t = raw.trim();
+      if (!t) continue;
+      const r = evalTerm(t, claims, attrs);
+      reasons.push((r.ok ? "✓ " : "✗ ") + t + (r.why ? "   " + r.why : ""));
+      if (!r.ok) all = false;
+    }
+    if (all) any = true;
+  }
+  return { val: any, why: reasons.join("\n") };
+}
+
+function evalTerm(t, claims, attrs) {
+  function resolve(ref) {
+    ref = ref.trim();
+    const q = ref.match(/^"([^"]*)"$/) || ref.match(/^'([^']*)'$/);
+    if (q) return q[1];
+    if (ref.indexOf("assertion.") === 0) {
+      const v = getPath(claims, ref.slice("assertion.".length));
+      return v === undefined ? undefined : String(v);
+    }
+    if (ref.indexOf("attribute.") === 0) {
+      const v = attrs[ref];
+      return v === undefined ? undefined : String(v);
+    }
+    return undefined;
+  }
+
+  let m = t.match(/^(.+?)\.startsWith\(\s*(".*?"|'.*?')\s*\)$/);
+  if (m) {
+    const lhs = resolve(m[1]);
+    const rhs = resolve(m[2]);
+    if (lhs === undefined) return { ok: false, why: "(claim missing)" };
+    return { ok: lhs.indexOf(rhs) === 0, why: "(" + shorten(lhs, 34) + ")" };
+  }
+  m = t.match(/^(.+?)\s+in\s+\[(.*)\]$/);
+  if (m) {
+    const lhs = resolve(m[1]);
+    const list = m[2].split(",").map((x) => resolve(x)).filter((x) => x !== undefined);
+    if (lhs === undefined) return { ok: false, why: "(claim missing)" };
+    return { ok: list.indexOf(lhs) !== -1, why: "(" + shorten(lhs, 34) + ")" };
+  }
+  m = t.match(/^(.+?)\s*(==|!=)\s*(.+)$/);
+  if (m) {
+    const lhs = resolve(m[1]);
+    const rhs = resolve(m[3]);
+    if (lhs === undefined) return { ok: false, why: "(claim missing)" };
+    const eq = lhs === rhs;
+    return { ok: m[2] === "==" ? eq : !eq, why: "(" + shorten(lhs, 34) + ")" };
+  }
+  return { ok: false, why: "(unsupported — this page handles ==, !=, in, startsWith)" };
+}
+
+let mapBindings = MAP_DEMOS.good.bindings.slice();
+
+function runMapping() {
+  const claimsEl = document.getElementById("map-claims");
+  if (!claimsEl) return;
+  let claims;
+  try { claims = JSON.parse(claimsEl.value); }
+  catch (e) {
+    document.getElementById("map-cond-out").textContent = "✗ claims are not valid JSON";
+    document.getElementById("map-cond-out").className = "verdict err";
+    return;
+  }
+
+  /* mapping */
+  const attrs = {};
+  const errs = [];
+  document.getElementById("map-mapping").value.split("\n").forEach((line) => {
+    const t = line.trim();
+    if (!t || t.indexOf("#") === 0) return;
+    const i = t.indexOf("=");
+    if (i < 0) { errs.push("no '=' in: " + t); return; }
+    const name = t.slice(0, i).trim();
+    const r = evalExpr(t.slice(i + 1), claims);
+    if (r.err) { errs.push(name + ": " + r.err); return; }
+    attrs[name] = r.val;
+  });
+
+  /* condition */
+  const cond = evalCondition(document.getElementById("map-cond").value, claims, attrs);
+  const condEl = document.getElementById("map-cond-out");
+  condEl.textContent = (cond.val ? "✓ accepted\n" : "✗ rejected — the exchange fails here\n") + cond.why;
+  condEl.className = "verdict " + (cond.val ? "ok" : "err");
+  condEl.style.whiteSpace = "pre-wrap";
+
+  /* principals */
+  const principals = [];
+  if (attrs["google.subject"] !== undefined) {
+    principals.push({ kind: "subject", s: POOL_PREFIX + "/subject/" + attrs["google.subject"] });
+  } else {
+    errs.push("google.subject is required and is not mapped");
+  }
+  Object.keys(attrs).forEach((k) => {
+    if (k.indexOf("attribute.") !== 0) return;
+    principals.push({ kind: k, s: SET_PREFIX + "/" + k + "/" + attrs[k] });
+  });
+  principals.push({ kind: "whole pool", s: SET_PREFIX + "/*" });
+
+  const pEl = document.getElementById("map-principals");
+  const matched = {};
+  pEl.innerHTML = principals.map((p) => {
+    const hit = cond.val && mapBindings.indexOf(p.s) !== -1;
+    if (hit) matched[p.s] = true;
+    return '<div class="principal' + (hit ? " hit" : "") + '">' +
+      '<span class="tag">' + esc(p.kind) + '</span><br/>' + esc(shorten(p.s, 150)) + "</div>";
+  }).join("") + (errs.length ? '<div class="principal" style="color:var(--bad);border-color:var(--bad-edge)">' + esc(errs.join(" · ")) + "</div>" : "");
+
+  const bEl = document.getElementById("map-bindings");
+  bEl.innerHTML = mapBindings.map((b) =>
+    '<div class="principal' + (matched[b] ? " hit" : "") + '">' +
+    '<span class="tag">roles/storage.objectAdmin →</span><br/>' + esc(shorten(b, 150)) + "</div>"
+  ).join("");
+
+  const vd = document.getElementById("map-verdict");
+  const granted = Object.keys(matched).length > 0;
+  if (!cond.val) {
+    vd.textContent = "✗ no access — the attribute condition rejected the token before mapping ran";
+    vd.className = "verdict err";
+  } else if (granted) {
+    vd.textContent = "✓ access granted — a binding matched a principal this token became";
+    vd.className = "verdict ok";
+  } else {
+    vd.textContent = "✗ no access — the exchange succeeded, but no binding matches any principal";
+    vd.className = "verdict err";
+  }
+  vd.style.whiteSpace = "pre-wrap";
+}
+
+function loadMapDemo(name) {
+  const d = MAP_DEMOS[name];
+  document.getElementById("map-claims").value = JSON.stringify(d.claims, null, 2);
+  document.getElementById("map-mapping").value = d.mapping;
+  document.getElementById("map-cond").value = d.cond;
+  mapBindings = d.bindings.slice();
+  runMapping();
+}
+
+function initMapping() {
+  ["map-claims", "map-mapping", "map-cond"].forEach((id) => {
+    const n = document.getElementById(id);
+    if (n) n.addEventListener("input", runMapping);
+  });
+  document.querySelectorAll("[data-mapdemo]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-mapdemo]").forEach((o) => o.classList.remove("active"));
+      b.classList.add("active");
+      loadMapDemo(b.dataset.mapdemo);
+    });
+  });
+  loadMapDemo("good");
+}
+
+/* ═══════════════════════════════════════════════════════════
+   10 — the whole chain
+   ═══════════════════════════════════════════════════════════ */
+const CHAIN = [
+  {
+    actor: "CI runner", sub: "holds no secret",
+    what: 'The job starts. The checkout contains no credential, and no environment variable holds one. The runner has a local token service and a bearer token for it, both scoped to this job.',
+    tok: null, note: "Nothing to steal yet. There is nothing here."
+  },
+  {
+    actor: "CI platform", sub: "the identity provider",
+    what: 'The job asks for a token with a specific audience. The platform writes facts the job cannot forge — repository, ref, workflow — and signs them.',
+    tok: 'id_token · RS256 · 5 minutes', kind: "id",
+    note: "The platform signs claims about itself. This is the only moment a private key is used by anybody but the cloud."
+  },
+  {
+    actor: "Cloud STS", sub: "the trust boundary",
+    what: 'One POST with grant_type=token-exchange. STS fetches the issuer key set, verifies the signature, checks iss, aud and exp, then runs the attribute condition.',
+    tok: 'subject_token in → verification', kind: "id",
+    note: "This is where section 06 runs for real, on somebody else's machine, against your provider configuration."
+  },
+  {
+    actor: "Cloud IAM", sub: "mapping and policy",
+    what: 'The mapping turns claims into attributes. The attributes become principal strings. IAM asks whether any binding grants those strings anything.',
+    tok: 'principal:// and principalSet:// strings', kind: "id",
+    note: "Section 09. Every federation incident worth the name happens on this line."
+  },
+  {
+    actor: "Cloud STS", sub: "issues the credential",
+    what: 'STS returns a federated access token in the cloud domain. Optionally the job exchanges it again to impersonate a service account.',
+    tok: 'access_token · opaque · 1 hour', kind: "acc",
+    note: "Different issuer, different audience, different format. The CI token is finished and is not sent anywhere else."
+  },
+  {
+    actor: "Cloud API", sub: "the actual work",
+    what: 'Authorization: Bearer. The API checks the token and the role binding on the resource, then writes the object.',
+    tok: 'access_token presented', kind: "acc",
+    note: "A 403 here means the exchange worked and the role binding on the resource is missing. Two different failures, two different fixes."
+  }
+];
+
+let chainStep = 0, chainTimer = null;
+function renderChain() {
+  const el = document.getElementById("chain");
+  if (!el) return;
+  el.innerHTML = CHAIN.map((c, i) => {
+    const cls = i < chainStep ? "done" : i === chainStep ? "on" : "";
+    const pill = c.tok ? '<span class="pill ' + (c.kind || "") + '">' + esc(c.tok) + "</span>" : '<span class="pill">no credential</span>';
+    return (i > 0 ? '<div class="arrowdown">↓</div>' : "") +
+      '<div class="node ' + cls + '">' +
+      '<div class="actor">' + esc(c.actor) + "<em>" + esc(c.sub) + "</em></div>" +
+      '<div class="what">' + esc(c.what) + '<div style="margin-top:7px">' + pill + "</div></div>" +
+      "</div>";
+  }).join("");
+  const note = document.getElementById("chain-note");
+  note.textContent = CHAIN[chainStep].note;
+  note.className = "verdict";
+  document.getElementById("chain-step").disabled = chainStep >= CHAIN.length - 1;
+}
+function initChain() {
+  const next = document.getElementById("chain-step");
+  const play = document.getElementById("chain-play");
+  const reset = document.getElementById("chain-reset");
+  if (next) next.addEventListener("click", () => { if (chainStep < CHAIN.length - 1) { chainStep++; renderChain(); } });
+  if (reset) reset.addEventListener("click", () => { clearInterval(chainTimer); chainTimer = null; play.textContent = "Play"; chainStep = 0; renderChain(); });
+  if (play) play.addEventListener("click", () => {
+    if (chainTimer) { clearInterval(chainTimer); chainTimer = null; play.textContent = "Play"; return; }
+    play.textContent = "Pause";
+    chainTimer = setInterval(() => {
+      if (chainStep >= CHAIN.length - 1) { clearInterval(chainTimer); chainTimer = null; play.textContent = "Play"; return; }
+      chainStep++; renderChain();
+    }, 2200);
+  });
+  renderChain();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   11 — hardening quizzes
+   ═══════════════════════════════════════════════════════════ */
+const QUIZZES = [
+  {
+    q: "A trust policy matches the repository, not the ref.",
+    code:
+      '"Condition": {\n' +
+      '  "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },\n' +
+      '  "<span class="hl">StringLike</span>":   { "token.actions.githubusercontent.com:sub": "<span class="hl">repo:acme/deployer:*</span>" }\n' +
+      "}",
+    bad: true,
+    verdict: "Yes, an attacker gets in.",
+    why: "The wildcard matches every ref in the repository. Anybody who can push a branch — a contributor, a compromised account, an automated dependency bot — writes a workflow on that branch and holds the production role. Match the full subject, including <code>refs/heads/main</code>, and use <code>StringEquals</code> rather than <code>StringLike</code>."
+  },
+  {
+    q: "The verifier checks the signature and the issuer, and nothing else.",
+    code:
+      'claims = jwt.decode(token, key, algorithms=["RS256"])\n' +
+      'if claims["iss"] != EXPECTED_ISSUER:\n' +
+      '    raise Unauthorized()\n' +
+      '<span class="c"># aud is never read</span>\n' +
+      'return claims["sub"]',
+    bad: true,
+    verdict: "Yes, and the attacker never forges anything.",
+    why: "The same issuer mints tokens for many audiences. Any other service that accepts tokens from this issuer can forward one here, and it verifies perfectly. This is the confused deputy. Always require your own identifier in <code>aud</code>, and on Google Cloud set a custom audience on the provider so that a default audience does not travel between projects."
+  },
+  {
+    q: "A library picks the algorithm from the token header.",
+    code:
+      '<span class="c">// header the attacker sends</span>\n' +
+      '{ "alg": "<span class="hl">HS256</span>", "typ": "JWT", "kid": "live-key-1" }\n\n' +
+      '<span class="c">// verifier</span>\n' +
+      'jwt.verify(token, publicKeyPem)   <span class="c">// no algorithms option</span>',
+    bad: true,
+    verdict: "Yes, and the signing key is published.",
+    why: "The verifier reads <code>alg</code>, sees HS256, and treats the RSA public key as an HMAC secret. That key is in the JWKS, so anybody can compute the MAC. The same class of bug accepts <code>alg: none</code>. Pass an explicit algorithm allowlist to every verify call. <a href='https://datatracker.ietf.org/doc/html/rfc8725' target='_blank' rel='noopener'>RFC 8725</a> covers this family."
+  },
+  {
+    q: "An organization is renamed, and the old name is registered by somebody else.",
+    code:
+      '<span class="c">// binding written in 2024</span>\n' +
+      'principalSet://…/workloadIdentityPools/github/<span class="hl">attribute.owner/acme</span>\n\n' +
+      '<span class="c">// 2026: acme renames itself to acme-industries.</span>\n' +
+      '<span class="c">// the GitHub organization name "acme" is now free.</span>',
+    bad: true,
+    verdict: "Yes, as soon as somebody claims the name.",
+    why: "Name-based claims are not stable identifiers. The new owner of the name mints tokens whose <code>repository_owner</code> is <code>acme</code>, and the binding still matches. Both vendors moved on this. Google's own guidance is to map <code>repository_id</code> and <code>repository_owner_id</code> rather than the name claims. GitHub changed the default subject format to carry the numeric IDs inline: <code>repo:OWNER@OWNER-ID/REPO@REPO-ID:ref:refs/heads/BRANCH</code>, for example <code>repo:octo-org@123456/octo-repo@456789:ref:refs/heads/main</code>. The <code>@</code> separator is safe because <code>@</code> cannot appear in a GitHub user or repository name. Repositories created after 15 July 2026 use that format by default, and so do repositories renamed or transferred after that date. Older repositories keep the name-based format until somebody opts in, so an estate built before mid-2026 is still exposed. GitHub Enterprise Server does not offer the immutable format at all."
+  },
+  {
+    q: "A provider has no attribute condition, and one binding is scoped tightly.",
+    code:
+      '<span class="c">// provider</span>\n' +
+      'attributeCondition: <span class="hl">(empty)</span>\n' +
+      'attributeMapping:   google.subject = assertion.sub\n\n' +
+      '<span class="c">// the one binding on the bucket</span>\n' +
+      'principal://…/subject/repo:acme/deployer:ref:refs/heads/main',
+    bad: false,
+    verdict: "No — but the pool is one careless binding away from it.",
+    why: "The binding is exact, so no other subject reaches this bucket today. The risk is structural. Without a condition, every repository on GitHub can complete the exchange against this provider and obtain a valid federated identity. The next person who adds a convenient <code>principalSet</code> binding opens the pool to all of them. Put the condition on the provider, where it protects every binding at once."
+  },
+  {
+    q: "The job reads the projected Kubernetes token once at startup.",
+    code:
+      'token = open("/var/run/secrets/tokens/token").read()\n' +
+      '<span class="c"># ...used for the next 24 hours</span>',
+    bad: false,
+    verdict: "Not an attacker. A 4 a.m. page instead.",
+    why: "The kubelet rewrites the file at roughly 80% of the token lifetime. The cached string expires and every call starts failing, usually long after the deploy that introduced it. Read the file per request, or watch it. The same rule applies to any rotated credential on disk."
+  }
+];
+
+function initQuizzes() {
+  const wrap = document.getElementById("quizzes");
+  if (!wrap) return;
+  wrap.innerHTML = QUIZZES.map((z, i) =>
+    '<div class="quiz" data-q="' + i + '">' +
+      "<h4>" + esc(z.q) + "</h4>" +
+      '<pre class="wire">' + z.code + "</pre>" +
+      '<div class="btn-row"><button data-rev="' + i + '">Does this let an attacker in?</button></div>' +
+      '<div class="reveal">' +
+        '<div class="verdict-line ' + (z.bad ? "bad" : "ok") + '">' + esc(z.verdict) + "</div>" +
+        "<div>" + z.why + "</div>" +
+      "</div>" +
+    "</div>"
+  ).join("");
+  wrap.querySelectorAll("[data-rev]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const card = wrap.querySelector('.quiz[data-q="' + b.dataset.rev + '"]');
+      card.classList.toggle("open");
+      b.textContent = card.classList.contains("open") ? "Hide" : "Does this let an attacker in?";
+    });
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   boot
+   ═══════════════════════════════════════════════════════════ */
+function initTheme() {
+  const btn = document.getElementById("theme-toggle");
+  if (!btn) return;
+  const root = document.documentElement;
+  function paint() {
+    const light = root.getAttribute("data-theme") === "light";
+    btn.textContent = light ? "☀ light" : "☾ dark";
+    btn.setAttribute("aria-pressed", String(light));
+    btn.setAttribute("aria-label", light ? "Switch to the dark theme" : "Switch to the light theme");
+  }
+  btn.addEventListener("click", function () {
+    const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("kb-theme", next); } catch (e) {}
+    paint();
+  });
+  /* Follow the operating system while the reader has made no explicit choice. */
+  if (window.matchMedia) {
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onChange = function (e) {
+      let stored = null;
+      try { stored = localStorage.getItem("kb-theme"); } catch (x) {}
+      if (stored === "light" || stored === "dark") return;
+      root.setAttribute("data-theme", e.matches ? "light" : "dark");
+      paint();
+    };
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+  paint();
+}
+
+(async function boot() {
+  /* things that need no crypto */
+  initTheme();
+  initBlast();
+  initSts(); renderSts();
+  initMapping();
+  initChain();
+  initQuizzes();
+  initCI();
+
+  try {
+    await initIdP();
+  } catch (e) {
+    document.getElementById("jwt-raw").textContent =
+      "WebCrypto is unavailable in this context. The signing demos need a secure origin (https or localhost).";
+    return;
+  }
+
+  VERIFIER_CONFIG.issuer = IDP.issuer;
+  await renderAnatomy();
+  renderDiscovery();
+  initKid(); renderKid();
+  initTamper();
+  await tamMint(IDP.keyA.privateKey, "issuer");
+  await buildPkceSteps(); PKCE.step = 0; initPkce(); renderPkce();
+  initValidator(); await runValidator();
+
+  const regen = document.getElementById("jwt-regen");
+  if (regen) regen.addEventListener("click", renderAnatomy);
+})();
+
+function initCI() { renderCI(); }
+</script>
+</body>
+</html>
