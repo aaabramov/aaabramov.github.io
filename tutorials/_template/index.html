@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<!-- Two to four words, sentence case. This is the browser tab title. -->
+<title>Tutorial title</title>
+<style>
+  /* ══════════════════════════════════════════════════════════════
+     THEME TOKENS
+     Dark is the base. A script in <head> sets data-theme before the
+     first paint: the stored choice, else the OS preference, else dark.
+     Every translucent wash is a token too. Without that, the light
+     theme inherits dark-tuned alpha values and goes muddy.
+     ══════════════════════════════════════════════════════════════ */
+  :root {
+    color-scheme: dark;
+    --bg: #0b0e14;
+    --bg-2: #141925;
+    --bg-3: #1c2232;
+    --fg: #e6edf3;
+    --fg-dim: #9aa4b2;
+    --fg-dimmer: #5f6a7d;
+    --accent: #7aa2f7;
+    --accent-2: #bb9af7;
+    --accent-3: #7dcfff;
+    --good: #9ece6a;
+    --warn: #e0af68;
+    --bad: #f7768e;
+    --border: #2a3142;
+
+    --accent-wash: rgba(122,162,247,0.12);
+    --accent-wash-2: rgba(122,162,247,0.18);
+    --accent-edge: rgba(122,162,247,0.45);
+    --good-wash: rgba(158,206,106,0.07);
+    --good-edge: rgba(158,206,106,0.40);
+    --warn-edge: rgba(224,175,104,0.45);
+    --bad-wash: rgba(247,118,142,0.08);
+    --bad-edge: rgba(247,118,142,0.50);
+    --hero-glow: rgba(122,162,247,0.12);
+    --card-shadow: none;
+
+    --radius: 12px;
+    --mono: 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, system-ui, sans-serif;
+  }
+
+  /* Measured on these surfaces: body text 16.2:1, dim text 7.4:1,
+     links 5.5:1, status colours at or above 4.5:1. The accent and warn
+     categorical pair measures dE 29.1 protan and 30.5 normal vision.
+     Change a value here and re-run scripts/check-tutorial.mjs. */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f7f8fb;
+    --bg-2: #ffffff;
+    --bg-3: #eef1f7;
+    --fg: #171b24;
+    --fg-dim: #4a5265;
+    --fg-dimmer: #656d7e;
+    --accent: #2a5bd7;
+    --accent-2: #7b35bd;
+    --accent-3: #0e6e82;
+    --good: #2e7d32;
+    --warn: #8a5a00;
+    --bad: #c02a42;
+    --border: #d6dbe7;
+
+    --accent-wash: rgba(42,91,215,0.09);
+    --accent-wash-2: rgba(42,91,215,0.15);
+    --accent-edge: rgba(42,91,215,0.42);
+    --good-wash: rgba(46,125,50,0.08);
+    --good-edge: rgba(46,125,50,0.45);
+    --warn-edge: rgba(138,90,0,0.45);
+    --bad-wash: rgba(192,42,66,0.07);
+    --bad-edge: rgba(192,42,66,0.45);
+    --hero-glow: rgba(42,91,215,0.10);
+    --card-shadow: 0 1px 2px rgba(23,27,36,.05), 0 4px 14px rgba(23,27,36,.045);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.6;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+
+  /* ── Hero ───────────────────────────────────────────── */
+  header {
+    padding: 80px 0 60px;
+    background: radial-gradient(ellipse at top, var(--hero-glow), transparent 60%);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-size: clamp(32px, 5vw, 52px);
+    line-height: 1.15;
+    margin: 0 0 16px;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 50%, var(--accent-3) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 700;
+  }
+  .tagline { font-size: clamp(17px, 2vw, 20px); color: var(--fg-dim); max-width: 660px; margin: 0 0 28px; }
+  .hero-meta { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--fg-dimmer); font-family: var(--mono); }
+  .hero-meta span::before { content: "◆ "; color: var(--accent); }
+
+  /* ── Sections ───────────────────────────────────────── */
+  section { padding: 64px 0; border-bottom: 1px solid var(--border); }
+  section:last-of-type { border-bottom: none; }
+  section h2 { font-size: clamp(24px, 3.5vw, 32px); margin: 0 0 8px; letter-spacing: -0.01em; }
+  section h3 { font-size: 17px; margin: 28px 0 10px; }
+  .eyebrow {
+    font-family: var(--mono); color: var(--accent); font-size: 13px;
+    letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px;
+  }
+  .lede { color: var(--fg-dim); max-width: 740px; margin: 0 0 32px; font-size: 17px; }
+  p { margin: 0 0 16px; max-width: 760px; }
+  ul, ol { max-width: 760px; color: var(--fg-dim); }
+  li { margin-bottom: 7px; }
+  li strong, p strong { color: var(--fg); }
+  p code, li code, td code, .callout code {
+    font-family: var(--mono); background: var(--bg-3); padding: 2px 6px;
+    border-radius: 4px; font-size: 0.86em; color: var(--accent-3); word-break: break-word;
+  }
+
+  /* Body links. Without this rule they fall back to the browser default
+     blue, which is close to unreadable on the dark surface. */
+  a { color: var(--accent); text-underline-offset: 2px; text-decoration-color: var(--accent-edge); }
+  a:hover { text-decoration-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+
+  .callout {
+    padding: 16px 20px; background: var(--bg-2); border-left: 3px solid var(--accent);
+    border-radius: 4px; margin: 20px 0; color: var(--fg-dim); max-width: 760px;
+  }
+  .callout.warn { border-left-color: var(--warn); }
+  .callout.bad { border-left-color: var(--bad); }
+  .callout strong { color: var(--fg); }
+
+  .card {
+    background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px; margin-top: 20px; box-shadow: var(--card-shadow);
+  }
+  .card h3:first-child { margin-top: 0; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; }
+  @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+  .grid-2 .card { margin-top: 0; }
+
+  /* ── Controls ───────────────────────────────────────── */
+  button {
+    font-family: var(--mono); font-size: 13px; background: var(--bg-3); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 7px; padding: 8px 14px; cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { border-color: var(--accent); color: var(--accent); }
+  button.primary:hover { background: var(--accent-wash); }
+  button.active { background: var(--accent-wash-2); border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+  input[type=text], select, textarea {
+    font-family: var(--mono); font-size: 13px; background: var(--bg); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; width: 100%;
+  }
+  input[type=text]:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  label.fld { display: block; margin-bottom: 10px; }
+  label.fld .nm {
+    display: block; font-family: var(--mono); font-size: 11px; text-transform: uppercase;
+    letter-spacing: .08em; color: var(--fg-dimmer); margin-bottom: 4px;
+  }
+
+  /* ── Code / wire blocks ─────────────────────────────── */
+  pre.wire {
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.65; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px;
+    overflow-x: auto; margin: 0; white-space: pre; color: var(--fg-dim); max-width: 100%;
+  }
+  pre.wire .k { color: var(--accent-3); }
+  pre.wire .s { color: var(--good); }
+  pre.wire .n { color: var(--warn); }
+  pre.wire .c { color: var(--fg-dimmer); font-style: italic; }
+  pre.wire .hl { color: var(--warn); font-weight: 600; }
+
+  .verdict {
+    margin-top: 14px; padding: 12px 16px; border-radius: 8px; font-family: var(--mono);
+    font-size: 13px; border: 1px solid var(--border); white-space: pre-wrap;
+  }
+  .verdict.ok { color: var(--good); border-color: var(--good-edge); background: var(--good-wash); }
+  .verdict.err { color: var(--bad); border-color: var(--bad-edge); background: var(--bad-wash); }
+
+  table.ref { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 14px; }
+  table.ref th, table.ref td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.ref th {
+    font-family: var(--mono); font-size: 11px; text-transform: uppercase;
+    letter-spacing: .08em; color: var(--fg-dimmer); font-weight: 500;
+  }
+  table.ref td { color: var(--fg-dim); }
+  table.ref td:first-child { font-family: var(--mono); font-size: 12px; color: var(--fg); white-space: nowrap; }
+  /* A table whose cells cannot wrap goes in a .scroll-x wrapper, or it
+     widens the whole page at phone width. */
+  .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+
+  footer { padding: 40px 0 60px; color: var(--fg-dimmer); font-size: 13px; }
+
+  /* ── Back link and theme toggle ─────────────────────── */
+  .kb-back {
+    border-bottom: 1px solid var(--border); padding: 14px 24px;
+    font-family: var(--mono); font-size: 13px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .kb-back a { color: var(--fg-dimmer); text-decoration: none; transition: color 0.15s; }
+  .kb-back a:hover { color: var(--accent); }
+  .kb-back .arr { color: var(--accent); margin-right: 6px; }
+  .theme-toggle {
+    font-family: var(--mono); font-size: 12px; background: transparent;
+    border: 1px solid var(--border); color: var(--fg-dimmer); border-radius: 999px;
+    padding: 4px 13px; cursor: pointer; flex: none; line-height: 1.5;
+    transition: border-color .15s, color .15s;
+  }
+  .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Narrow-screen safety ───────────────────────────── */
+  /* Grid and flex children keep a min-content floor by default, and a
+     white-space:pre block inside one is very wide. Zero that floor, or
+     the page gains a horizontal scrollbar on a phone. */
+  .grid-2 > * { min-width: 0; }
+  @media (max-width: 560px) {
+    .container { padding: 0 16px; }
+    table.ref td:first-child { white-space: normal; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+</style>
+<script>
+/* Runs before first paint, so no reader sees the wrong theme flash.
+   Storage throws in a private window, so every access is guarded. */
+(function () {
+  var r = document.documentElement, t = null;
+  try { t = localStorage.getItem("kb-theme"); } catch (e) {}
+  if (t !== "light" && t !== "dark") {
+    t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
+  }
+  r.setAttribute("data-theme", t);
+})();
+</script>
+</head>
+<body>
+
+<nav class="kb-back">
+  <a href="/"><span class="arr">←</span>aaabramov / knowledge base</a>
+  <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false">☾ dark</button>
+</nav>
+
+<header>
+  <div class="container">
+    <h1>Tutorial title,<br/>second line.</h1>
+    <p class="tagline">
+      One or two sentences that state the payoff, not the topic. Say what the reader
+      will be able to do, or what they will stop getting wrong.
+    </p>
+    <div class="hero-meta">
+      <span>runs entirely in your browser</span>
+      <span>no server, no install</span>
+    </div>
+  </div>
+</header>
+
+<!-- ═══ 01 ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">01 · Section label</div>
+    <h2>A claim, not a topic.</h2>
+    <p class="lede">
+      One sentence of setup. Keep it under 25 words, and keep procedural steps
+      in their own sentences of 20 words or fewer.
+    </p>
+
+    <p>Body text. Reference code as <code>identifiers</code>.</p>
+
+    <div class="card">
+      <h3>An interactive piece</h3>
+      <p style="font-size:14px;color:var(--fg-dim);max-width:none">
+        Make it compute something real. A demo that only animates a fixed script
+        teaches less than one the reader can break.
+      </p>
+      <div class="btn-row"><button class="primary" id="demo-run">Run</button></div>
+      <div class="verdict" id="demo-out">…</div>
+    </div>
+
+    <div class="callout">
+      <strong>A callout.</strong> Use <code>.warn</code> for a caution and
+      <code>.bad</code> for a real hazard.
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    State plainly what is real and what is fabricated for the walkthrough.
+  </div>
+</footer>
+
+<script>
+"use strict";
+
+/* ── Theme toggle. Self-contained, so it never touches the page's own code. ── */
+(function () {
+  var r = document.documentElement, btn = document.getElementById("theme-toggle");
+  function paint() {
+    if (!btn) return;
+    var light = r.getAttribute("data-theme") === "light";
+    btn.textContent = light ? "\u2600 light" : "\u263e dark";
+    btn.setAttribute("aria-pressed", String(light));
+    btn.setAttribute("aria-label", light ? "Switch to the dark theme" : "Switch to the light theme");
+  }
+  if (btn) {
+    btn.addEventListener("click", function () {
+      var next = r.getAttribute("data-theme") === "light" ? "dark" : "light";
+      r.setAttribute("data-theme", next);
+      try { localStorage.setItem("kb-theme", next); } catch (e) {}
+      paint();
+    });
+  }
+  /* Follow the operating system while the reader has made no explicit choice. */
+  if (window.matchMedia) {
+    var mq = window.matchMedia("(prefers-color-scheme: light)");
+    var onChange = function (e) {
+      var stored = null;
+      try { stored = localStorage.getItem("kb-theme"); } catch (x) {}
+      if (stored === "light" || stored === "dark") return;
+      r.setAttribute("data-theme", e.matches ? "light" : "dark");
+      paint();
+    };
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+  paint();
+})();
+
+/* ── Page code starts here ──────────────────────────────────────── */
+
+/* If you draw on a canvas, give it an explicit CSS height. Device-pixel-ratio
+   rescaling grows an unsized canvas on every redraw, silently.
+   If you read a colour in JS, read it from the token so it follows the theme:
+     getComputedStyle(document.documentElement).getPropertyValue("--fg") */
+
+(function demo() {
+  var btn = document.getElementById("demo-run");
+  var out = document.getElementById("demo-out");
+  if (!btn || !out) return;
+  btn.addEventListener("click", function () {
+    out.textContent = "✓ replace this with something the reader can break";
+    out.className = "verdict ok";
+  });
+})();
+</script>
+</body>
+</html>

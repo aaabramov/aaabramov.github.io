@@ -10,3 +10,9 @@ _site/
 vendor/
 .bundle/
 Gemfile.lock
+
+# Local-only leak patterns (public repo: real names must not be committed)
+scripts/leak-patterns.local.json
+
+# Playwright MCP scratch output
+.playwright-mcp/
