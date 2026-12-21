@@ -16,6 +16,7 @@
 </script>
 <style>
   :root {
+    color-scheme: dark;
     --bg: #0b0e14;
     --bg-2: #141925;
     --bg-3: #1c2232;
@@ -37,7 +38,42 @@
     --panel-edge: rgba(120, 150, 220, 0.16);
     --panel-accent: #ffb254;
     --panel-error: #ff7d7d;
+    --card-shadow: none;
+    --hero-glow: rgba(255, 178, 84, 0.10);
+    --h1-a: #ffc46b;
+    --h1-b: #cc3f48;
+    --h1-c: #7f3fb0;
   }
+
+  /* ── Light theme ────────────────────────────────────────
+     A script in <head> sets data-theme before first paint:
+     the stored choice, else the OS preference, else dark.
+     Contrast measured on these surfaces: body text 16.2:1,
+     dim text 7.4:1, links 5.5:1, status colours >= 4.5:1.
+     The accent + warn categorical pair measures dE 29.1
+     under protanopia and 30.5 for normal vision. */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f7f8fb;
+    --bg-2: #ffffff;
+    --bg-3: #eef1f7;
+    --fg: #171b24;
+    --fg-dim: #4a5265;
+    --fg-dimmer: #656d7e;
+    --accent: #2a5bd7;
+    --accent-2: #7b35bd;
+    --accent-3: #0e6e82;
+    --good: #2e7d32;
+    --warn: #8a5a00;
+    --bad: #c02a42;
+    --border: #d6dbe7;
+    --card-shadow: 0 1px 2px rgba(23,27,36,.05), 0 4px 14px rgba(23,27,36,.045);
+    --hero-glow: rgba(168, 91, 0, 0.10);
+    --h1-a: #a85b00;
+    --h1-b: #a32b34;
+    --h1-c: #6a2e96;
+  }
+
 
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
@@ -57,7 +93,7 @@
   /* ── hero ── */
   header {
     padding: 56px 0 44px;
-    background: radial-gradient(ellipse at top, rgba(255, 178, 84, 0.10), transparent 62%);
+    background: radial-gradient(ellipse at top, var(--hero-glow), transparent 62%);
     border-bottom: 1px solid var(--border);
   }
   .back {
@@ -73,7 +109,7 @@
     line-height: 1.15;
     margin: 0 0 16px;
     letter-spacing: -0.02em;
-    background: linear-gradient(135deg, #ffc46b 0%, #cc3f48 52%, #7f3fb0 100%);
+    background: linear-gradient(135deg, var(--h1-a) 0%, var(--h1-b) 52%, var(--h1-c) 100%);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -449,13 +485,62 @@
     #fullscreen { top: 10px; right: 10px; }
     .legend { display: none; }
   }
+
+  /* ── Theme toggle ───────────────────────────────────── */
+  .kb-back { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .theme-toggle {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--fg-dimmer);
+    border-radius: 999px;
+    padding: 4px 13px;
+    cursor: pointer;
+    flex: none;
+    line-height: 1.5;
+    transition: border-color .15s, color .15s;
+  }
+  .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+
+  /* The 3D viewport keeps its own dark surface in both themes. It is a rendered
+     scene with its own lighting, like a photograph, and the control panel floats
+     on top of it. Custom properties inherit, so redefining the text tokens here
+     keeps every control inside the panel readable when the page around it is light. */
+  .viewer, #panel {
+    --fg: #e6edf3;
+    --fg-dim: #9aa4b2;
+    --fg-dimmer: #5f6a7d;
+    --border: #2a3142;
+    --accent: #7aa2f7;
+    color: var(--fg);
+  }
+  /* This page puts its back-link in the hero rather than in a nav bar. */
+  .hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+
 </style>
+<script>
+/* Runs before first paint, so no reader sees the wrong theme flash.
+   Storage throws in a private window, so every access is guarded. */
+(function () {
+  var r = document.documentElement, t = null;
+  try { t = localStorage.getItem("kb-theme"); } catch (e) {}
+  if (t !== "light" && t !== "dark") {
+    t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
+  }
+  r.setAttribute("data-theme", t);
+})();
+</script>
 </head>
 <body>
 
 <header>
   <div class="container">
-    <a class="back" href="/">← knowledge base</a>
+    <div class="hero-top">
+      <a class="back" href="/">← knowledge base</a>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false">☾ dark</button>
+    </div>
     <h1>Conway's Life,<br />in three dimensions</h1>
     <p class="tagline">
       Conway's rules don't survive the jump to 3D — <code>23/3</code> in a 26-neighbour
@@ -2080,6 +2165,41 @@ paintLegend();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && controls.playing) controls.setPlaying(false);
 });
+</script>
+<script>
+/* Theme toggle. Self-contained, so it never touches the page's own code. */
+(function () {
+  var r = document.documentElement, btn = document.getElementById("theme-toggle");
+  function paint() {
+    if (!btn) return;
+    var light = r.getAttribute("data-theme") === "light";
+    btn.textContent = light ? "\u2600 light" : "\u263e dark";
+    btn.setAttribute("aria-pressed", String(light));
+    btn.setAttribute("aria-label", light ? "Switch to the dark theme" : "Switch to the light theme");
+  }
+  if (btn) {
+    btn.addEventListener("click", function () {
+      var next = r.getAttribute("data-theme") === "light" ? "dark" : "light";
+      r.setAttribute("data-theme", next);
+      try { localStorage.setItem("kb-theme", next); } catch (e) {}
+      paint();
+    });
+  }
+  /* Follow the operating system while the reader has made no explicit choice. */
+  if (window.matchMedia) {
+    var mq = window.matchMedia("(prefers-color-scheme: light)");
+    var onChange = function (e) {
+      var stored = null;
+      try { stored = localStorage.getItem("kb-theme"); } catch (x) {}
+      if (stored === "light" || stored === "dark") return;
+      r.setAttribute("data-theme", e.matches ? "light" : "dark");
+      paint();
+    };
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+  paint();
+})();
 </script>
 </body>
 </html>

@@ -8,6 +8,7 @@
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
   :root {
+    color-scheme: light;
     --accent: #1D9E75;
     --accent-light: #E1F5EE;
     --accent-dark: #0F6E56;
@@ -23,6 +24,27 @@
     --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
     --mono: 'SF Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace;
   }
+
+  /* ── Dark theme ─────────────────────────────────────────
+     This page is light by default, so the override goes the other way.
+     --accent-light is always a background tint and --accent-dark is always
+     the text on it, so the two swap roles here rather than just darkening.
+     Measured: body text 15.5:1, muted 7.9:1, faint 4.8:1, accent 8.8:1,
+     and the accent pair on its own tint 9.1:1. */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0f1115;
+    --bg-secondary: #171a20;
+    --text: #e8e9e6;
+    --text-muted: #a6a8a2;
+    --text-faint: #7e817b;
+    --accent: #35c795;
+    --accent-light: #10261f;
+    --accent-dark: #5fd9af;
+    --border: rgba(255,255,255,0.12);
+    --border-strong: rgba(255,255,255,0.22);
+  }
+
 
   @media (prefers-color-scheme: dark) {
     :root {
@@ -293,7 +315,10 @@
 
   /* Inline links inside guide content */
   .guide a {
-    color: var(--accent);
+    /* The mid green reads 3.39:1 on white, under the 4.5 threshold, so links
+       take the deeper green. In the dark theme --accent-dark is the bright one,
+       so the same token works for both. */
+    color: var(--accent-dark);
     text-decoration: none;
     border-bottom: 1px solid var(--accent-light);
     transition: border-color 0.15s ease;
@@ -308,12 +333,51 @@
     font-size: 13px;
     color: var(--text-faint);
   }
-  .footer a { color: var(--accent); text-decoration: none; }
+  .footer a { color: var(--accent-dark); text-decoration: none; }
   .footer a:hover { text-decoration: underline; }
+
+  /* Body links. Without this they fall back to the browser default blue,
+     which clashes with this page's green accent. */
+  /* The mid green reads 3.39:1 on white, under the 4.5 threshold, so links
+     use the deeper green. On the dark theme --accent-dark is the bright one. */
+  a { color: var(--accent-dark); text-underline-offset: 2px; }
+  a:hover { text-decoration-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+
+  /* This page has no back-link bar, so the toggle sits on its own. */
+  .theme-bar { display: flex; justify-content: flex-end; padding-top: 14px; }
+  .theme-toggle {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: transparent;
+    border: 1px solid var(--border-strong);
+    color: var(--text-faint);
+    border-radius: 999px;
+    padding: 4px 13px;
+    cursor: pointer;
+    line-height: 1.5;
+    transition: border-color .15s, color .15s;
+  }
+  .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
 </style>
+<script>
+/* Runs before first paint, so no reader sees the wrong theme flash.
+   Storage throws in a private window, so every access is guarded. */
+(function () {
+  var r = document.documentElement, t = null;
+  try { t = localStorage.getItem("kb-theme"); } catch (e) {}
+  if (t !== "light" && t !== "dark") {
+    t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
+  }
+  r.setAttribute("data-theme", t);
+})();
+</script>
 </head>
 <body>
 <div class="guide">
+
+  <div class="theme-bar"><button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false">☾ dark</button></div>
 
   <div class="hero">
     <div class="hero-tag">Hey Edward 🏸</div>
@@ -598,5 +662,40 @@
   </div>
 
 </div>
+<script>
+/* Theme toggle. Self-contained, so it never touches the page's own code. */
+(function () {
+  var r = document.documentElement, btn = document.getElementById("theme-toggle");
+  function paint() {
+    if (!btn) return;
+    var light = r.getAttribute("data-theme") === "light";
+    btn.textContent = light ? "\u2600 light" : "\u263e dark";
+    btn.setAttribute("aria-pressed", String(light));
+    btn.setAttribute("aria-label", light ? "Switch to the dark theme" : "Switch to the light theme");
+  }
+  if (btn) {
+    btn.addEventListener("click", function () {
+      var next = r.getAttribute("data-theme") === "light" ? "dark" : "light";
+      r.setAttribute("data-theme", next);
+      try { localStorage.setItem("kb-theme", next); } catch (e) {}
+      paint();
+    });
+  }
+  /* Follow the operating system while the reader has made no explicit choice. */
+  if (window.matchMedia) {
+    var mq = window.matchMedia("(prefers-color-scheme: light)");
+    var onChange = function (e) {
+      var stored = null;
+      try { stored = localStorage.getItem("kb-theme"); } catch (x) {}
+      if (stored === "light" || stored === "dark") return;
+      r.setAttribute("data-theme", e.matches ? "light" : "dark");
+      paint();
+    };
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+  paint();
+})();
+</script>
 </body>
 </html>

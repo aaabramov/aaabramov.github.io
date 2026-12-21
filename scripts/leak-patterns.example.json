@@ -1,0 +1,21 @@
+{
+  "_comment": [
+    "Copy to scripts/leak-patterns.local.json and fill in your own values.",
+    "The local file is git-ignored on purpose: this repository is public, so a",
+    "pattern naming real infrastructure would itself be the leak.",
+    "check-tutorial.mjs loads the local file if it exists and adds these to its",
+    "own generic patterns. 'allow' is an optional exception, for a name that is",
+    "already published."
+  ],
+  "patterns": [
+    {
+      "pattern": "private-domain\\.example",
+      "label": "personal domain",
+      "allow": "blog\\.private-domain\\.example"
+    },
+    { "pattern": "\\btailnet-id\\b", "label": "tailnet id" },
+    { "pattern": "\\bhost-1|host-2|host-3\\b", "label": "homelab hostname" },
+    { "pattern": "\\bemployer-name\\b", "label": "employer name" },
+    { "pattern": "\\bMY NAME\\b", "label": "real name", "flags": "g" }
+  ]
+}
