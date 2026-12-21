@@ -1,3 +1,9 @@
+- slug: falling-sand
+  title: "Falling sand"
+  subtitle: "A 2D physics sandbox in one file — sand, water, fire, and the three move attempts that make it all work."
+  tags: [simulation, automata, canvas]
+  published: 2026-12-21
+
 - slug: semantic-search-from-scratch
   title: "Semantic search from scratch"
   subtitle: "Everything between an embedding and a search system that actually works."

@@ -1,0 +1,1828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Falling sand — a 2D physics playground</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --bg-2: #141925;
+    --bg-3: #1c2232;
+    --fg: #e6edf3;
+    --fg-dim: #9aa4b2;
+    --fg-dimmer: #5f6a7d;
+    --accent: #7aa2f7;
+    --accent-2: #bb9af7;
+    --accent-3: #7dcfff;
+    --good: #9ece6a;
+    --warn: #e0af68;
+    --bad: #f7768e;
+    --border: #2a3142;
+    --radius: 12px;
+    --mono: 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.6;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .container { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+  .container.wide { max-width: 1120px; }
+
+  /* ── Back link ───────────────────────────────────────────── */
+  .kb-back {
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .kb-back a { color: var(--fg-dimmer); text-decoration: none; transition: color 0.15s; }
+  .kb-back a:hover { color: var(--accent); }
+  .kb-back .arr { color: var(--accent); margin-right: 6px; }
+
+  /* ── Hero ────────────────────────────────────────────────── */
+  header {
+    padding: 72px 0 52px;
+    background: radial-gradient(ellipse at top, rgba(224,175,104,0.14), transparent 62%);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-size: clamp(32px, 5vw, 52px);
+    line-height: 1.15;
+    margin: 0 0 16px;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, var(--warn) 0%, var(--accent-2) 55%, var(--accent-3) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 700;
+  }
+  .tagline {
+    font-size: clamp(17px, 2vw, 20px);
+    color: var(--fg-dim);
+    max-width: 660px;
+    margin: 0 0 28px;
+  }
+  .hero-meta {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--fg-dimmer);
+    font-family: var(--mono);
+  }
+  .hero-meta span::before { content: "◆ "; color: var(--warn); }
+
+  /* ── Sections ────────────────────────────────────────────── */
+  section { padding: 60px 0; border-bottom: 1px solid var(--border); }
+  section:last-of-type { border-bottom: none; }
+  section h2 { font-size: clamp(24px, 3.5vw, 32px); margin: 0 0 8px; letter-spacing: -0.01em; }
+  section h3 { font-size: 17px; margin: 28px 0 8px; }
+  .eyebrow {
+    font-family: var(--mono);
+    color: var(--warn);
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .lede { color: var(--fg-dim); max-width: 740px; margin: 0 0 28px; font-size: 17px; }
+  p { margin: 0 0 16px; max-width: 76ch; }
+  a { color: var(--accent); }
+  p code, li code, td code {
+    font-family: var(--mono);
+    background: var(--bg-3);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.88em;
+    color: var(--accent-3);
+  }
+  ul { max-width: 76ch; }
+  li { margin-bottom: 6px; }
+
+  .callout {
+    padding: 16px 20px;
+    background: var(--bg-2);
+    border-left: 3px solid var(--warn);
+    border-radius: 4px;
+    margin: 22px 0;
+    color: var(--fg-dim);
+    max-width: 76ch;
+  }
+  .callout strong { color: var(--fg); }
+
+  .card {
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-top: 18px;
+  }
+
+  /* ── Code ────────────────────────────────────────────────── */
+  pre {
+    background: var(--bg-3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    margin: 18px 0;
+    font-size: 13px;
+    line-height: 1.65;
+    max-width: 800px;
+  }
+  pre code { font-family: var(--mono); color: var(--fg); background: none; padding: 0; }
+  /* Prism tokens, themed to this palette. The page stays readable if Prism never loads. */
+  .token.comment { color: var(--fg-dimmer); font-style: italic; }
+  .token.keyword, .token.boolean { color: var(--accent-2); }
+  .token.string, .token.template-string { color: var(--good); }
+  .token.number { color: var(--warn); }
+  .token.function { color: var(--accent-3); }
+  .token.operator, .token.punctuation { color: var(--fg-dim); }
+  .token.class-name { color: var(--accent); }
+
+  /* ── Simulation surfaces ─────────────────────────────────── */
+  .sim-wrap {
+    position: relative;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    line-height: 0;
+  }
+  canvas.sim {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    touch-action: none;
+    cursor: crosshair;
+    background: var(--bg);
+  }
+  .sim-hud {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--fg-dim);
+    background: rgba(11,14,20,0.72);
+    border: 1px solid var(--border);
+    padding: 7px 10px;
+    border-radius: 6px;
+    pointer-events: none;
+    backdrop-filter: blur(6px);
+    text-align: right;
+  }
+  .sim-hud b { color: var(--fg); font-weight: 600; }
+  @media (max-width: 620px) {
+    .sim-hud { font-size: 10px; padding: 5px 7px; right: 8px; top: 8px; }
+  }
+
+  /* ── Palette of materials ────────────────────────────────── */
+  .palette {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .mat {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--fg-dim);
+    transition: border-color 0.12s, color 0.12s, transform 0.08s;
+    user-select: none;
+  }
+  .mat:hover { border-color: var(--fg-dimmer); color: var(--fg); }
+  .mat.on { border-color: var(--warn); color: var(--fg); background: var(--bg-3); }
+  .mat .sw {
+    width: 15px; height: 15px; border-radius: 4px; flex: none;
+    border: 1px solid rgba(255,255,255,0.14);
+  }
+  .mat .k {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--fg-dimmer);
+  }
+
+  /* ── Controls ────────────────────────────────────────────── */
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 14px 0 0;
+  }
+  .ctl-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--fg-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .ctl-group {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+  }
+  .ctl-value { font-family: var(--mono); font-size: 12px; color: var(--warn); min-width: 30px; }
+
+  button {
+    background: var(--bg-3);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.12s, color 0.12s, transform 0.08s;
+  }
+  button:hover:not(:disabled) { border-color: var(--warn); color: var(--warn); transform: translateY(-1px); }
+  button:active { transform: translateY(0); }
+  button.primary { background: var(--warn); color: #241a08; border-color: var(--warn); }
+  button.primary:hover { color: #241a08; filter: brightness(1.08); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    height: 4px; border-radius: 2px; background: var(--bg-3);
+    width: 108px; outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--warn); cursor: pointer; border: none;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--warn); cursor: pointer; border: none;
+  }
+  label.check {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-family: var(--mono); font-size: 11px; color: var(--fg-dim);
+    text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer;
+  }
+  input[type=checkbox] { accent-color: var(--warn); width: 14px; height: 14px; cursor: pointer; }
+
+  .scenes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+  .hints {
+    margin-top: 14px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--fg-dimmer);
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .hints kbd {
+    background: var(--bg-3);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 1px 6px;
+    color: var(--fg-dim);
+  }
+
+  /* ── Rule diagram ────────────────────────────────────────── */
+  .rule-row { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: center; }
+  @media (max-width: 820px) { .rule-row { grid-template-columns: 1fr; } }
+  .rule-svg { width: 100%; height: auto; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); }
+
+  /* ── Demo layout ─────────────────────────────────────────── */
+  .demo { margin-top: 20px; }
+  .demo .sim-wrap { max-width: 100%; }
+  .demo-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .demo-row { grid-template-columns: 1fr; } }
+  .demo-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+    margin-bottom: 8px;
+  }
+  .demo-title .tag { color: var(--warn); }
+  .demo-title .tag.alt { color: var(--accent); }
+
+  /* ── Tables ──────────────────────────────────────────────── */
+  table { border-collapse: collapse; width: 100%; max-width: 800px; margin: 18px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--fg-dim); font-weight: 600; }
+  td { color: var(--fg-dim); }
+  td b { color: var(--fg); font-weight: 600; }
+  td .sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; border: 1px solid rgba(255,255,255,0.14); }
+
+  footer { padding: 34px 0 64px; color: var(--fg-dimmer); font-size: 14px; }
+  footer p { max-width: 74ch; }
+  footer a { color: var(--fg-dim); }
+</style>
+</head>
+<body>
+
+<nav class="kb-back"><a href="/"><span class="arr">←</span>aaabramov / knowledge base</a></nav>
+
+<!-- ═══ HERO ═══ -->
+<header>
+  <div class="container wide">
+    <h1>Falling sand.</h1>
+    <p class="tagline">
+      Thirty thousand cells, one rule each, sixty times a second. Pour the sand, flood
+      the cave, set the forest on fire, then flip gravity and watch it all run back.
+    </p>
+    <div class="hero-meta">
+      <span>13 materials</span>
+      <span>no libraries, no build step</span>
+      <span>one HTML file</span>
+    </div>
+  </div>
+</header>
+
+<!-- ═══ 1. THE PLAYGROUND ═══ -->
+<section>
+  <div class="container wide">
+    <div class="eyebrow">01 · The playground</div>
+    <h2>Play with it first. The explanation can wait.</h2>
+    <p class="lede">
+      Pick a material, then drag on the canvas. Everything below this box is a description
+      of what you are about to do by hand.
+    </p>
+
+    <div class="palette" id="palette"></div>
+
+    <div class="sim-wrap">
+      <canvas class="sim" id="sandbox" width="960" height="540"></canvas>
+      <div class="sim-hud" id="hud"></div>
+    </div>
+
+    <div class="controls">
+      <div class="ctl-group">
+        <span class="ctl-label">Brush</span>
+        <input type="range" id="brush" min="1" max="26" value="7" />
+        <span class="ctl-value" id="brush-val">7</span>
+      </div>
+      <div class="ctl-group">
+        <span class="ctl-label">Speed</span>
+        <input type="range" id="speed" min="1" max="4" value="1" />
+        <span class="ctl-value" id="speed-val">1×</span>
+      </div>
+      <button id="pause">Pause</button>
+      <button id="gravity">Flip gravity</button>
+      <button id="clear">Clear</button>
+      <label class="check"><input type="checkbox" id="chunks" /> Show awake chunks</label>
+    </div>
+
+    <div class="scenes" id="scenes"></div>
+
+    <div class="hints">
+      <span>Drag to paint</span>
+      <span>Right-click erases</span>
+      <span><kbd>1</kbd>–<kbd>9</kbd> pick a material</span>
+      <span><kbd>Space</kbd> pause</span>
+      <span><kbd>G</kbd> flip gravity</span>
+      <span><kbd>C</kbd> clear</span>
+    </div>
+
+    <div class="callout">
+      <strong>Try this.</strong> Load the hourglass, let the sand run, then press
+      <kbd>G</kbd>. Gravity is one variable in the code. Every material reads it.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 2. ONE GRAIN ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">02 · The powder rule</div>
+    <h2>One grain, three moves.</h2>
+    <p class="lede">
+      A falling-sand world is a grid of bytes. Each byte names a material. Once per frame
+      every cell asks one short question, and the pile is the answer.
+    </p>
+
+    <div class="rule-row">
+      <svg class="rule-svg" viewBox="0 0 300 220" role="img" aria-label="A grain tries the cell below, then the two diagonals">
+        <defs>
+          <marker id="fs-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="#e0af68"/>
+          </marker>
+        </defs>
+        <g stroke="#2a3142" fill="none" stroke-width="1">
+          <rect x="60"  y="40"  width="60" height="60"/>
+          <rect x="120" y="40"  width="60" height="60"/>
+          <rect x="180" y="40"  width="60" height="60"/>
+          <rect x="60"  y="100" width="60" height="60"/>
+          <rect x="120" y="100" width="60" height="60"/>
+          <rect x="180" y="100" width="60" height="60"/>
+        </g>
+        <rect x="121" y="41" width="58" height="58" fill="#ddb462" fill-opacity="0.9"/>
+        <text x="150" y="76" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="13" fill="#241a08" font-weight="700">grain</text>
+
+        <line x1="150" y1="104" x2="150" y2="146" stroke="#e0af68" stroke-width="2.5" marker-end="url(#fs-arrow)"/>
+        <text x="150" y="176" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="13" fill="#e0af68" font-weight="700">1</text>
+
+        <line x1="134" y1="104" x2="100" y2="140" stroke="#e0af68" stroke-width="2" stroke-opacity="0.55" marker-end="url(#fs-arrow)"/>
+        <text x="90" y="176" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="13" fill="#9aa4b2" font-weight="700">2</text>
+
+        <line x1="166" y1="104" x2="200" y2="140" stroke="#e0af68" stroke-width="2" stroke-opacity="0.55" marker-end="url(#fs-arrow)"/>
+        <text x="210" y="176" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="13" fill="#9aa4b2" font-weight="700">2</text>
+
+        <text x="150" y="206" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="11" fill="#5f6a7d">down first, then one diagonal</text>
+      </svg>
+
+      <div>
+        <p>
+          The grain tries the cell below. If that cell is taken, it tries one diagonal,
+          picked at random. If both diagonals are taken, it stops and becomes part of the pile.</p>
+        <p>
+          That is the whole of sand. The slope of the pile, the way a hole drains, the
+          collapse when you remove a wall: none of it is in the code. All of it falls out
+          of three move attempts.
+        </p>
+      </div>
+    </div>
+
+<pre><code class="language-js">function updatePowder(world, x, y) {
+  // 1. straight down, at the speed this grain has built up
+  if (tryMove(world, x, y, x, y + 1)) return;
+
+  // 2. one diagonal, chosen at random, so no side is favoured
+  const side = Math.random() &lt; 0.5 ? -1 : 1;
+  if (tryMove(world, x, y, x + side, y + 1)) return;
+  if (tryMove(world, x, y, x - side, y + 1)) return;
+
+  // 3. at rest
+  world.vel[y * world.cols + x] = 0;
+}</code></pre>
+
+    <p>
+      Two details separate a toy from something that feels good. The first is speed. A grain
+      keeps a small velocity and falls several cells per frame, so a long drop accelerates.
+      The second is colour. Each cell gets a fixed random shade when it is created, so a pile
+      looks granular and does not flicker.
+    </p>
+
+    <div class="demo">
+      <div class="demo-title">Live: <span class="tag">one source, one floor</span></div>
+      <div class="sim-wrap">
+        <canvas class="sim" id="demo-grain" width="512" height="288"></canvas>
+      </div>
+      <div class="controls">
+        <button data-reset="grain">Reset</button>
+        <span class="ctl-label">You can paint in this one too</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 3. LIQUIDS ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">03 · Liquids and density</div>
+    <h2>A liquid is a powder with one extra move.</h2>
+    <p class="lede">
+      Add a sideways step after the two diagonals and sand becomes water. The number of
+      cells it can travel sideways in one frame is the only thing that separates water from
+      honey.
+    </p>
+
+<pre><code class="language-js">function updateLiquid(world, x, y) {
+  if (tryMove(world, x, y, x, y + 1)) return;          // fall
+  if (tryDiagonal(world, x, y)) return;                // slide
+
+  // flow: walk up to `disp` cells in the current direction,
+  // and stop early if a hole opens up underneath
+  let dir = world.flowDir[y * world.cols + x];
+  for (let step = 0; step &lt; MAT[type].disp; step++) {
+    if (!tryMove(world, x, y, x + dir, y)) break;
+    x += dir;
+    if (isFree(world, x, y + 1)) break;
+  }
+}</code></pre>
+
+    <p>
+      Each material carries a density. A cell can move into a cell that holds something
+      lighter, and the two swap. That single comparison gives you sand that sinks through
+      water, oil that climbs to the surface, and smoke that will not go anywhere but up.
+    </p>
+
+    <table>
+      <thead><tr><th>Material</th><th>Density</th><th>Sideways reach</th><th>Behaviour</th></tr></thead>
+      <tbody>
+        <tr><td><b><span class="sw" style="background:#4a7fd4"></span>Water</b></td><td>3.0</td><td>8 cells</td><td>Finds its own level fast</td></tr>
+        <tr><td><b><span class="sw" style="background:#5c464a"></span>Oil</b></td><td>2.0</td><td>3 cells</td><td>Floats on water, burns</td></tr>
+        <tr><td><b><span class="sw" style="background:#b8ec56"></span>Acid</b></td><td>3.2</td><td>4 cells</td><td>Sinks in water, eats solids</td></tr>
+        <tr><td><b><span class="sw" style="background:#e4601c"></span>Lava</b></td><td>3.5</td><td>1 cell</td><td>Barely flows, sets fire to everything</td></tr>
+        <tr><td><b><span class="sw" style="background:#ddb462"></span>Sand</b></td><td>4.0</td><td>—</td><td>Sinks through all of the above</td></tr>
+      </tbody>
+    </table>
+
+    <div class="demo">
+      <div class="demo-title">Live: <span class="tag">a jar filled in the wrong order</span></div>
+      <div class="sim-wrap">
+        <canvas class="sim" id="demo-density" width="512" height="288"></canvas>
+      </div>
+      <div class="controls">
+        <button data-pour="sand">Pour sand</button>
+        <button data-pour="water">Pour water</button>
+        <button data-pour="oil">Pour oil</button>
+        <button data-reset="density">Refill upside down</button>
+      </div>
+      <p style="margin-top:14px">
+        The jar starts with oil at the bottom and sand on top. Nothing sorts it. The density
+        check in each cell does, one swap at a time.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 4. HEAT ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">04 · Reactions</div>
+    <h2>Heat is where the grid gets interesting.</h2>
+    <p class="lede">
+      Movement alone is pleasant. Materials that change each other are what make a sandbox
+      worth an hour. Every reaction here is a look at four neighbours and one call to
+      <code>Math.random()</code>.
+    </p>
+
+    <table>
+      <thead><tr><th>When this</th><th>Touches this</th><th>Result</th><th>Chance</th></tr></thead>
+      <tbody>
+        <tr><td><b>Fire</b></td><td>Wood</td><td>The wood catches fire</td><td>3% per frame</td></tr>
+        <tr><td><b>Fire</b></td><td>Plant</td><td>The plant catches fire</td><td>16% per frame</td></tr>
+        <tr><td><b>Fire</b></td><td>Oil</td><td>The oil catches fire</td><td>28% per frame</td></tr>
+        <tr><td><b>Fire</b></td><td>Water</td><td>Fire dies, water turns to steam</td><td>always</td></tr>
+        <tr><td><b>Lava</b></td><td>Water</td><td>Lava hardens to stone, water turns to steam</td><td>35%</td></tr>
+        <tr><td><b>Lava</b></td><td>Ice</td><td>The ice melts</td><td>always</td></tr>
+        <tr><td><b>Ice</b></td><td>Water</td><td>The water freezes</td><td>0.6% per frame</td></tr>
+        <tr><td><b>Plant</b></td><td>Water</td><td>The plant grows into the water</td><td>5% per frame</td></tr>
+        <tr><td><b>Acid</b></td><td>Stone, sand, wood, plant, ice</td><td>Both cells vanish</td><td>12%</td></tr>
+        <tr><td><b>Steam</b></td><td>— (end of life)</td><td>It rains back down</td><td>25%</td></tr>
+      </tbody>
+    </table>
+
+    <p>
+      Small percentages matter more than they look. Wood at 3% burns slowly enough to watch
+      a fire travel along a trunk. At 30% the same forest is gone in a second.
+    </p>
+
+    <div class="demo">
+      <div class="demo-title">Live: <span class="tag">one tree, one match</span></div>
+      <div class="sim-wrap">
+        <canvas class="sim" id="demo-heat" width="512" height="288"></canvas>
+      </div>
+      <div class="controls">
+        <button class="primary" data-heat="match">Strike a match</button>
+        <button data-heat="rain">Make it rain</button>
+        <button data-reset="heat">Reset</button>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>Steam closes the loop.</strong> Water puts out the fire and becomes steam.
+      Steam rises, and one quarter of it falls back as water. Pour water onto lava and the
+      two fight until the lava hardens into a crust. The crust separates them, and the
+      boiling stops. Nobody wrote that rule. It is two reactions that ran into each other.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 5. SCAN ORDER ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">05 · The bug you cannot unsee</div>
+    <h2>Scan order leaves fingerprints.</h2>
+    <p class="lede">
+      The grid updates one cell at a time, so the order of the loop is part of the physics.
+      Get it wrong and the whole world leans.
+    </p>
+
+    <p>
+      Two mistakes cause it. The first: always test the left diagonal before the right one.
+      The second: always scan each row from left to right. Both are the obvious way to write
+      the loop. Together they push every grain the same way, every frame.
+    </p>
+
+    <div class="demo-row demo">
+      <div>
+        <div class="demo-title">Left first, rows left to right — <span class="tag">biased</span></div>
+        <div class="sim-wrap">
+          <canvas class="sim" id="demo-bias-a" width="400" height="300" style="aspect-ratio:4/3"></canvas>
+        </div>
+      </div>
+      <div>
+        <div class="demo-title">Random side, scan direction alternates — <span class="tag alt">fair</span></div>
+        <div class="sim-wrap">
+          <canvas class="sim" id="demo-bias-b" width="400" height="300" style="aspect-ratio:4/3"></canvas>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <button data-reset="bias">Drop again</button>
+      <span class="ctl-label">The dashed line marks the tower</span>
+    </div>
+
+    <p style="margin-top:22px">
+      Each panel drops the same tower of sand on the same spot. The collapse repeats every
+      ten seconds. The fair pile settles on the line. The biased pile settles about five
+      cells to the right of it, run after run, because every grain was offered the same
+      diagonal first.
+    </p>
+
+    <p>
+      The fix costs two lines: pick the diagonal with a coin flip, and reverse the scan
+      direction on every other frame.
+    </p>
+
+<pre><code class="language-js">// the scan, once per frame
+const leftToRight = (frame &amp; 1) === 0;        // alternate every frame
+for (let y = rows - 1; y &gt;= 0; y--) {         // bottom row first, against gravity
+  if (leftToRight) for (let x = 0; x &lt; cols; x++) updateCell(x, y);
+  else             for (let x = cols - 1; x &gt;= 0; x--) updateCell(x, y);
+}</code></pre>
+
+    <p>
+      The bottom-up order is not a style choice either. Gravity points down, so the bottom
+      row must move before the row above it. Scan top-down instead and a column of sand
+      teleports to the floor in a single frame.
+    </p>
+  </div>
+</section>
+
+<!-- ═══ 6. SPEED ═══ -->
+<section>
+  <div class="container">
+    <div class="eyebrow">06 · Making it fast</div>
+    <h2>Most of the grid is asleep.</h2>
+    <p class="lede">
+      This page runs 32 400 cells at 60 frames per second in plain JavaScript. Three
+      decisions carry that, and none of them is clever.
+    </p>
+
+    <h3>Typed arrays, one per property</h3>
+    <p>
+      There are no objects per cell. The world is five flat arrays: material, colour shade,
+      life, fall speed, and a move stamp. A cell is an integer index. A move is a swap of
+      five bytes.
+    </p>
+
+    <h3>One ImageData, drawn once</h3>
+    <p>
+      The renderer writes raw pixels into an <code>ImageData</code> buffer the size of the
+      grid, not the screen. A 240 by 135 buffer is then scaled up with smoothing turned off.
+      The browser does the scaling for free, and the result is a crisp pixel grid at any
+      window size.
+    </p>
+
+    <h3>Sleeping chunks</h3>
+    <p>
+      The grid is cut into 16 by 16 chunks. A chunk is awake for the next frame only if
+      something inside it changed during this one. A settled pile of sand costs nothing.
+      Turn on <em>Show awake chunks</em> in the playground above, then drop a grain into a
+      quiet corner and watch the work follow it down.
+    </p>
+
+    <div class="callout">
+      <strong>One rule keeps this honest.</strong> Every write to the grid goes through one
+      function, and that function wakes the chunk it wrote to, plus the neighbours at the
+      edge. Miss a single call and cells freeze in mid-air.
+    </div>
+
+    <h3>What this is not</h3>
+    <p>
+      There is no pressure, no temperature field, and no rigid body. Water finds its level
+      because it walks sideways, not because anything solved for it. That is the trade of
+      the genre: every rule stays local and cheap, and the interesting behaviour is an
+      accident of scale.
+    </p>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <p>
+      Built by <a href="/">Andrii Abramov</a>. The genre starts with the
+      <a href="https://en.wikipedia.org/wiki/Falling-sand_game">falling-sand games</a> of the
+      mid-2000s. For the state of the art, see
+      <a href="https://sandspiel.club/">Sandspiel</a> and the engine talk behind
+      <a href="https://nollagames.com/noita/">Noita</a>.
+    </p>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js" defer></script>
+<script>
+"use strict";
+
+// ═══ src/materials.js ════════════════════════════════════════════
+//
+// Every material is one byte in the grid. The table below is the whole
+// of the "physics configuration": kind decides which update function
+// runs, density decides who can push whom aside, burn is the per-frame
+// chance that a neighbouring flame takes hold.
+
+const EMPTY = 0, STONE = 1, SAND = 2, WATER = 3, OIL = 4, WOOD = 5,
+      PLANT = 6, FIRE = 7, SMOKE = 8, STEAM = 9, LAVA = 10, ICE = 11,
+      ACID = 12;
+
+const K_NONE = 0, K_SOLID = 1, K_POWDER = 2, K_LIQUID = 3, K_GAS = 4;
+
+const MAT = [];
+MAT[EMPTY] = { name: 'Eraser', kind: K_NONE,   density: 0,   color: [11, 14, 20],    jitter: 0 };
+MAT[STONE] = { name: 'Stone',  kind: K_SOLID,  density: 99,  color: [112, 120, 138], jitter: 20 };
+MAT[SAND]  = { name: 'Sand',   kind: K_POWDER, density: 4,   color: [221, 180, 98],  jitter: 30 };
+MAT[WATER] = { name: 'Water',  kind: K_LIQUID, density: 3,   color: [60, 120, 214],  jitter: 16, disp: 8 };
+MAT[OIL]   = { name: 'Oil',    kind: K_LIQUID, density: 2,   color: [92, 70, 74],    jitter: 12, disp: 3, burn: 0.28 };
+MAT[WOOD]  = { name: 'Wood',   kind: K_SOLID,  density: 99,  color: [134, 96, 58],   jitter: 18, burn: 0.03 };
+MAT[PLANT] = { name: 'Plant',  kind: K_SOLID,  density: 99,  color: [78, 158, 74],   jitter: 28, burn: 0.16 };
+MAT[FIRE]  = { name: 'Fire',   kind: K_GAS,    density: 0.1, color: [255, 150, 40],  jitter: 0,  disp: 1, life: [26, 70] };
+MAT[SMOKE] = { name: 'Smoke',  kind: K_GAS,    density: 0.2, color: [104, 108, 120], jitter: 14, disp: 2, life: [70, 150] };
+MAT[STEAM] = { name: 'Steam',  kind: K_GAS,    density: 0.3, color: [176, 198, 216], jitter: 12, disp: 2, life: [150, 250] };
+MAT[LAVA]  = { name: 'Lava',   kind: K_LIQUID, density: 3.5, color: [228, 96, 28],   jitter: 26, disp: 1 };
+MAT[ICE]   = { name: 'Ice',    kind: K_SOLID,  density: 99,  color: [146, 204, 228], jitter: 16 };
+MAT[ACID]  = { name: 'Acid',   kind: K_LIQUID, density: 3.2, color: [184, 236, 86],  jitter: 24, disp: 4 };
+
+// Materials that glow. They are drawn a second time through a blur pass.
+const EMISSIVE = [];
+EMISSIVE[FIRE] = 1;
+EMISSIVE[LAVA] = 1;
+
+// Materials acid eats.
+const DISSOLVES = [];
+[STONE, SAND, WOOD, PLANT, ICE].forEach(t => { DISSOLVES[t] = 1; });
+
+const CHUNK_BITS = 4;          // 16 x 16 cells per chunk
+const CHUNK = 1 << CHUNK_BITS;
+const MAX_FALL = 4;            // cells per frame at terminal velocity
+
+function randInt(a, b) { return a + ((Math.random() * (b - a + 1)) | 0); }
+
+
+// ═══ src/world.js ════════════════════════════════════════════════
+
+function createWorld(cols, rows, opts) {
+  opts = opts || {};
+  const n = cols * rows;
+  const cw = Math.ceil(cols / CHUNK), ch = Math.ceil(rows / CHUNK);
+  const w = {
+    cols, rows, n, cw, ch,
+    type:  new Uint8Array(n),   // material id
+    shade: new Uint8Array(n),   // fixed colour jitter, assigned at birth
+    life:  new Uint8Array(n),   // gases: ticks left. liquids: flow direction.
+    vel:   new Uint8Array(n),   // how many cells this cell falls per frame
+    mark:  new Int32Array(n),   // frame id of the last move, stops double moves
+    awake: new Uint8Array(cw * ch).fill(1),
+    next:  new Uint8Array(cw * ch),
+    frame: 0,
+    gy: 1,                      // gravity: +1 is down, -1 is up
+    biased: !!opts.biased,      // demo 05 runs the naive loop on purpose
+    emitters: [],
+    sinks: [],
+    paused: false,
+    speed: 1,
+    visible: true,
+    dirty: true,
+    count: 0,
+    emissive: 0,
+    awakeCount: 0
+  };
+  return w;
+}
+
+// Wake the chunk under (x, y). Neighbouring chunks are woken only when the
+// cell sits on an edge, because a move can only ever cross one boundary.
+function touch(w, x, y) {
+  const cx = x >> CHUNK_BITS, cy = y >> CHUNK_BITS;
+  const lx = x & (CHUNK - 1), ly = y & (CHUNK - 1);
+  const i0 = lx === 0 ? -1 : 0, i1 = lx === CHUNK - 1 ? 1 : 0;
+  const j0 = ly === 0 ? -1 : 0, j1 = ly === CHUNK - 1 ? 1 : 0;
+  for (let j = j0; j <= j1; j++) {
+    const ny = cy + j;
+    if (ny < 0 || ny >= w.ch) continue;
+    for (let i = i0; i <= i1; i++) {
+      const nx = cx + i;
+      if (nx < 0 || nx >= w.cw) continue;
+      const k = ny * w.cw + nx;
+      w.awake[k] = 1;
+      w.next[k] = 1;
+    }
+  }
+}
+
+// The single write path into the grid. Everything that changes a cell goes
+// through here, so nothing can change without waking its chunk.
+function setAt(w, x, y, t) {
+  const i = y * w.cols + x;
+  w.type[i] = t;
+  w.shade[i] = (Math.random() * 255) | 0;
+  const l = MAT[t].life;
+  w.life[i] = l ? randInt(l[0], l[1]) : (Math.random() < 0.5 ? 1 : 0);
+  w.vel[i] = 0;
+  touch(w, x, y);
+  w.dirty = true;
+}
+
+function canDisplace(density, targetType) {
+  if (targetType === EMPTY) return true;
+  const m = MAT[targetType];
+  if (m.kind === K_SOLID || m.kind === K_NONE) return false;
+  return density > m.density + 0.001;
+}
+
+// Swap two cells and stamp the destination, so the scan does not move the
+// same grain twice in one frame.
+function moveCell(w, x, y, nx, ny) {
+  const i = y * w.cols + x, j = ny * w.cols + nx;
+  const t = w.type[j], s = w.shade[j], l = w.life[j], v = w.vel[j];
+  w.type[j] = w.type[i]; w.shade[j] = w.shade[i]; w.life[j] = w.life[i]; w.vel[j] = w.vel[i];
+  w.type[i] = t; w.shade[i] = s; w.life[i] = l; w.vel[i] = v;
+  w.mark[j] = w.frame;
+  touch(w, x, y);
+  touch(w, nx, ny);
+  w.dirty = true;
+}
+
+function clearWorld(w) {
+  w.type.fill(EMPTY);
+  w.vel.fill(0);
+  w.life.fill(0);
+  w.mark.fill(-1);
+  w.emitters.length = 0;
+  w.sinks.length = 0;
+  w.awake.fill(1);
+  w.dirty = true;
+}
+
+
+// ═══ src/physics.js ══════════════════════════════════════════════
+
+function step(w) {
+  w.frame++;
+  runEmitters(w);
+  runSinks(w);
+
+  const g = w.gy;
+  const leftToRight = w.biased ? true : ((w.frame & 1) === 0);
+  const awake = w.awake;
+  w.next.fill(0);
+
+  // Rows run against gravity: the cell closest to the floor moves first.
+  const yStart = g > 0 ? w.rows - 1 : 0;
+  const yStop  = g > 0 ? -1 : w.rows;
+  const yStep  = g > 0 ? -1 : 1;
+
+  for (let y = yStart; y !== yStop; y += yStep) {
+    const cyBase = (y >> CHUNK_BITS) * w.cw;
+    for (let c = 0; c < w.cw; c++) {
+      const cx = leftToRight ? c : w.cw - 1 - c;
+      if (!awake[cyBase + cx]) continue;
+      const x0 = cx << CHUNK_BITS;
+      const x1 = Math.min(x0 + CHUNK, w.cols);
+      if (leftToRight) { for (let x = x0; x < x1; x++) updateCell(w, x, y); }
+      else             { for (let x = x1 - 1; x >= x0; x--) updateCell(w, x, y); }
+    }
+  }
+
+  const t = w.awake; w.awake = w.next; w.next = t;
+
+  let a = 0;
+  for (let i = 0; i < w.awake.length; i++) a += w.awake[i];
+  w.awakeCount = a;
+  w.dirty = true;
+}
+
+function updateCell(w, x, y) {
+  const i = y * w.cols + x;
+  const t = w.type[i];
+  if (t === EMPTY) return;
+  if (w.mark[i] === w.frame) return;
+
+  switch (MAT[t].kind) {
+    case K_POWDER: updatePowder(w, x, y, i, t); break;
+    case K_LIQUID: updateLiquid(w, x, y, i, t); break;
+    case K_GAS:    updateGas(w, x, y, i, t); break;
+    case K_SOLID:  updateSolid(w, x, y, i, t); break;
+  }
+}
+
+// ── Powders ──────────────────────────────────────────────────────
+
+function updatePowder(w, x, y, i, t) {
+  const g = w.gy;
+  const d = MAT[t].density;
+
+  let v = w.vel[i] + 1;
+  if (v > MAX_FALL) v = MAX_FALL;
+  w.vel[i] = v;
+
+  // Straight down, up to v cells, stopping at the first obstruction.
+  let cy = y, ci = i, moved = false;
+  for (let s = 0; s < v; s++) {
+    const ny = cy + g;
+    if (ny < 0 || ny >= w.rows) break;
+    const ni = ny * w.cols + x;
+    if (!canDisplace(d, w.type[ni])) break;
+    moveCell(w, x, cy, x, ny);
+    ci = ni; cy = ny; moved = true;
+  }
+  if (moved) return;
+
+  // One diagonal. The random side is what keeps the pile symmetrical.
+  const first = w.biased ? -1 : (Math.random() < 0.5 ? -1 : 1);
+  for (let k = 0; k < 2; k++) {
+    const sx = k === 0 ? first : -first;
+    const nx = x + sx, ny = cy + g;
+    if (nx < 0 || nx >= w.cols || ny < 0 || ny >= w.rows) continue;
+    if (!canDisplace(d, w.type[ny * w.cols + nx])) continue;
+    moveCell(w, x, cy, nx, ny);
+    w.vel[ny * w.cols + nx] = 1;   // a slide is slower than a drop
+    return;
+  }
+  w.vel[ci] = 0;
+}
+
+// ── Liquids ──────────────────────────────────────────────────────
+
+function updateLiquid(w, x, y, i, t) {
+  if (t === LAVA) { if (lavaReact(w, x, y, i)) return; touch(w, x, y); }
+  if (t === ACID) { if (acidReact(w, x, y, i)) return; }
+
+  const g = w.gy;
+  const d = MAT[t].density;
+  const slow = (t === LAVA) && ((w.frame & 3) !== 0);   // lava crawls
+  if (slow) return;
+
+  // A liquid falls slower than a powder. A dropping grain spaces out, a
+  // dropping stream stays a stream.
+  let v = Math.min(w.vel[i] + 1, 2);
+  if (t === LAVA) v = 1;
+  w.vel[i] = v;
+
+  let cy = y, moved = false;
+  for (let s = 0; s < v; s++) {
+    const ny = cy + g;
+    if (ny < 0 || ny >= w.rows) break;
+    if (!canDisplace(d, w.type[ny * w.cols + x])) break;
+    moveCell(w, x, cy, x, ny);
+    cy = ny; moved = true;
+  }
+  if (moved) return;
+
+  const first = Math.random() < 0.5 ? -1 : 1;
+  for (let k = 0; k < 2; k++) {
+    const sx = k === 0 ? first : -first;
+    const nx = x + sx, ny = cy + g;
+    if (nx < 0 || nx >= w.cols || ny < 0 || ny >= w.rows) continue;
+    if (!canDisplace(d, w.type[ny * w.cols + nx])) continue;
+    moveCell(w, x, cy, nx, ny);
+    return;
+  }
+
+  // Flow sideways. The direction is sticky, which keeps a surface from
+  // jittering. Both directions are tried in the same frame: a cell blocked on
+  // one side would otherwise fall asleep facing a wall, and a mound of water
+  // would never level out.
+  let ci = cy * w.cols + x;
+  let dir = w.life[ci] ? 1 : -1;
+  if (Math.random() < 0.08) dir = -dir;
+  const reach = MAT[t].disp;
+  let cx = x;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let stepped = false;
+    for (let s = 0; s < reach; s++) {
+      const nx = cx + dir;
+      if (nx < 0 || nx >= w.cols) break;
+      const ni = cy * w.cols + nx;
+      if (!canDisplace(d, w.type[ni])) break;
+      moveCell(w, cx, cy, nx, cy);
+      cx = nx; ci = ni; stepped = true;
+      const by = cy + g;
+      if (by >= 0 && by < w.rows && canDisplace(d, w.type[by * w.cols + nx])) break;
+    }
+    if (stepped) break;
+    dir = -dir;
+  }
+
+  w.life[ci] = dir > 0 ? 1 : 0;
+  w.vel[ci] = 0;
+}
+
+// ── Gases ────────────────────────────────────────────────────────
+
+function updateGas(w, x, y, i, t) {
+  touch(w, x, y);                       // a gas is never at rest
+
+  const l = w.life[i];
+  if (l === 0) {
+    if (t === FIRE)       setAt(w, x, y, Math.random() < 0.35 ? SMOKE : EMPTY);
+    else if (t === STEAM) setAt(w, x, y, Math.random() < 0.25 ? WATER : EMPTY);
+    else                  setAt(w, x, y, EMPTY);
+    return;
+  }
+  w.life[i] = l - 1;
+
+  if (t === FIRE) {
+    const r = fireReact(w, x, y, i);
+    // 1: water put it out. 2: it has fuel, so it stays put and keeps burning.
+    // A flame that drifts off its fuel cannot spread.
+    if (r !== 0) return;
+  }
+
+  // Fire holds still more often than smoke, so a flame reads as a flame.
+  const hold = t === FIRE ? 0.55 : 0.2;
+  if (Math.random() < hold) return;
+
+  const g = w.gy;
+  const d = MAT[t].density;
+  const up = -g;
+
+  const ny = y + up;
+  if (ny >= 0 && ny < w.rows && canDisplace(d, w.type[ny * w.cols + x])) {
+    moveCell(w, x, y, x, ny);
+    return;
+  }
+  const first = Math.random() < 0.5 ? -1 : 1;
+  for (let k = 0; k < 2; k++) {
+    const sx = k === 0 ? first : -first;
+    const nx = x + sx;
+    if (nx < 0 || nx >= w.cols) continue;
+    if (ny >= 0 && ny < w.rows && canDisplace(d, w.type[ny * w.cols + nx])) {
+      moveCell(w, x, y, nx, ny);
+      return;
+    }
+    if (canDisplace(d, w.type[y * w.cols + nx])) {
+      moveCell(w, x, y, nx, y);
+      return;
+    }
+  }
+}
+
+// ── Static materials that still react ────────────────────────────
+
+function updateSolid(w, x, y, i, t) {
+  if (t === PLANT) plantReact(w, x, y);
+  else if (t === ICE) iceReact(w, x, y);
+}
+
+// ── Reactions. Each one reads four neighbours. ───────────────────
+
+const NX = [1, -1, 0, 0];
+const NY = [0, 0, 1, -1];
+
+// Returns 0 for a free flame, 1 when the flame is out, 2 when it has fuel.
+function fireReact(w, x, y, i) {
+  let doused = false, fuel = false;
+  for (let k = 0; k < 4; k++) {
+    const nx = x + NX[k], ny = y + NY[k];
+    if (nx < 0 || nx >= w.cols || ny < 0 || ny >= w.rows) continue;
+    const nt = w.type[ny * w.cols + nx];
+    if (nt === WATER) {
+      doused = true;
+      if (Math.random() < 0.3) setAt(w, nx, ny, STEAM);
+    } else if (nt === ICE) {
+      doused = true;
+      if (Math.random() < 0.25) setAt(w, nx, ny, WATER);
+    } else {
+      const burn = MAT[nt].burn;
+      if (!burn) continue;
+      fuel = true;
+      if (Math.random() < burn) setAt(w, nx, ny, FIRE);
+    }
+  }
+  if (doused) {
+    setAt(w, x, y, Math.random() < 0.5 ? STEAM : EMPTY);
+    return 1;
+  }
+  return fuel ? 2 : 0;
+}
+
+function lavaReact(w, x, y, i) {
+  for (let k = 0; k < 4; k++) {
+    const nx = x + NX[k], ny = y + NY[k];
+    if (nx < 0 || nx >= w.cols || ny < 0 || ny >= w.rows) continue;
+    const nt = w.type[ny * w.cols + nx];
+    if (nt === WATER) {
+      setAt(w, nx, ny, STEAM);
+      if (Math.random() < 0.35) { setAt(w, x, y, STONE); return true; }
+    } else if (nt === ICE) {
+      setAt(w, nx, ny, WATER);
+    } else if (nt === EMPTY) {
+      // flames lick upward only
+      if (ny === y - w.gy && Math.random() < 0.015) setAt(w, nx, ny, FIRE);
+    } else {
+      const burn = MAT[nt].burn;
+      if (burn && Math.random() < burn * 1.6) setAt(w, nx, ny, FIRE);
+    }
+  }
+  return false;
+}
+
+function acidReact(w, x, y, i) {
+  for (let k = 0; k < 4; k++) {
+    const nx = x + NX[k], ny = y + NY[k];
+    if (nx < 0 || nx >= w.cols || ny < 0 || ny >= w.rows) continue;
+    const nt = w.type[ny * w.cols + nx];
+    if (!DISSOLVES[nt]) continue;
+    touch(w, x, y);
+    if (Math.random() < 0.12) {
+      setAt(w, nx, ny, Math.random() < 0.35 ? SMOKE : EMPTY);
+      if (Math.random() < 0.5) { setAt(w, x, y, EMPTY); return true; }
+    }
+  }
+  return false;
+}
+
+function plantReact(w, x, y) {
+  for (let k = 0; k < 4; k++) {
+    const nx = x + NX[k], ny = y + NY[k];
+    if (nx < 0 || nx >= w.cols || ny < 0 || ny >= w.rows) continue;
+    if (w.type[ny * w.cols + nx] !== WATER) continue;
+    touch(w, x, y);                      // keep this chunk awake while it grows
+    if (Math.random() < 0.05) setAt(w, nx, ny, PLANT);
+  }
+}
+
+function iceReact(w, x, y) {
+  for (let k = 0; k < 4; k++) {
+    const nx = x + NX[k], ny = y + NY[k];
+    if (nx < 0 || nx >= w.cols || ny < 0 || ny >= w.rows) continue;
+    const nt = w.type[ny * w.cols + nx];
+    if (nt === WATER) {
+      touch(w, x, y);
+      if (Math.random() < 0.006) setAt(w, nx, ny, ICE);
+    } else if (nt === FIRE || nt === LAVA) {
+      touch(w, x, y);
+      if (Math.random() < 0.25) { setAt(w, x, y, WATER); return; }
+    }
+  }
+}
+
+// ── Sources and drains, used by the scenes ───────────────────────
+
+function runEmitters(w) {
+  for (let k = w.emitters.length - 1; k >= 0; k--) {
+    const e = w.emitters[k];
+    if (e.ttl !== undefined) {
+      if (e.ttl <= 0) { w.emitters.splice(k, 1); continue; }
+      e.ttl--;
+    }
+    if (Math.random() > (e.rate === undefined ? 1 : e.rate)) continue;
+    const r = e.r || 1;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy > r * r) continue;
+        const x = e.x + dx, y = e.y + dy;
+        if (x < 0 || x >= w.cols || y < 0 || y >= w.rows) continue;
+        if (w.type[y * w.cols + x] !== EMPTY) continue;
+        setAt(w, x, y, e.type);
+      }
+    }
+  }
+}
+
+function runSinks(w) {
+  for (const s of w.sinks) {
+    for (let y = s.y0; y <= s.y1; y++) {
+      for (let x = s.x0; x <= s.x1; x++) {
+        if (x < 0 || x >= w.cols || y < 0 || y >= w.rows) continue;
+        if (w.type[y * w.cols + x] !== EMPTY) setAt(w, x, y, EMPTY);
+      }
+    }
+  }
+}
+
+
+// ═══ src/render.js ═══════════════════════════════════════════════
+//
+// The grid is drawn into a buffer the size of the grid, then scaled up
+// with smoothing off. Emissive cells go into a second buffer which is
+// drawn again through a blur, which is the whole of the glow.
+
+function attachCanvas(w, canvas, opts) {
+  opts = opts || {};
+  w.dcan = canvas;
+  w.dctx = canvas.getContext('2d');
+  w.gcan = document.createElement('canvas');
+  w.gcan.width = w.cols; w.gcan.height = w.rows;
+  w.gctx = w.gcan.getContext('2d');
+  w.img = w.gctx.createImageData(w.cols, w.rows);
+  if (opts.glow) {
+    w.glowCan = document.createElement('canvas');
+    w.glowCan.width = w.cols; w.glowCan.height = w.rows;
+    w.glowCtx = w.glowCan.getContext('2d');
+    w.glowImg = w.glowCtx.createImageData(w.cols, w.rows);
+  }
+  w.showChunks = false;
+  w.cursor = null;
+}
+
+function render(w) {
+  const d = w.img.data;
+  const gd = w.glowImg ? w.glowImg.data : null;
+  const bg = MAT[EMPTY].color;
+  const flicker = Math.sin(w.frame * 0.09);
+  let count = 0, emissive = 0;
+
+  for (let i = 0; i < w.n; i++) {
+    const t = w.type[i];
+    const p = i << 2;
+    let r, g, b;
+
+    if (t === EMPTY) {
+      r = bg[0]; g = bg[1]; b = bg[2];
+    } else {
+      count++;
+      const sh = w.shade[i];
+      if (t === FIRE) {
+        const f = Math.min(1, w.life[i] / 55);
+        r = 255;
+        g = (90 + 150 * f + (sh & 15)) | 0;
+        b = (16 + 100 * f * f) | 0;
+      } else if (t === LAVA) {
+        const f = 0.55 + 0.45 * Math.sin(w.frame * 0.07 + sh * 0.12);
+        r = (214 + 41 * f) | 0;
+        g = (70 + 80 * f + (sh & 7)) | 0;
+        b = (18 + 26 * f) | 0;
+      } else if (t === SMOKE || t === STEAM) {
+        const c = MAT[t].color;
+        const a = Math.min(1, w.life[i] / 70);
+        const j = ((sh % MAT[t].jitter) - (MAT[t].jitter >> 1));
+        r = (bg[0] + (c[0] + j - bg[0]) * a) | 0;
+        g = (bg[1] + (c[1] + j - bg[1]) * a) | 0;
+        b = (bg[2] + (c[2] + j - bg[2]) * a) | 0;
+      } else {
+        const c = MAT[t].color;
+        const jt = MAT[t].jitter;
+        const j = jt ? (sh % jt) - (jt >> 1) : 0;
+        r = c[0] + j; g = c[1] + j; b = c[2] + j;
+        if (r < 0) r = 0; else if (r > 255) r = 255;
+        if (g < 0) g = 0; else if (g > 255) g = 255;
+        if (b < 0) b = 0; else if (b > 255) b = 255;
+      }
+    }
+
+    d[p] = r; d[p + 1] = g; d[p + 2] = b; d[p + 3] = 255;
+
+    if (gd) {
+      if (EMISSIVE[t]) {
+        gd[p] = r; gd[p + 1] = g; gd[p + 2] = b; gd[p + 3] = 255;
+        emissive++;
+      } else {
+        gd[p + 3] = 0;
+      }
+    }
+  }
+
+  w.count = count;
+  w.emissive = emissive;
+  void flicker;
+}
+
+function draw(w) {
+  const d = w.dctx;
+  const W = w.dcan.width, H = w.dcan.height;
+  w.gctx.putImageData(w.img, 0, 0);
+  d.imageSmoothingEnabled = false;
+  d.clearRect(0, 0, W, H);
+  d.drawImage(w.gcan, 0, 0, W, H);
+
+  if (w.glowCan && w.emissive > 0 && 'filter' in d) {
+    w.glowCtx.putImageData(w.glowImg, 0, 0);
+    d.save();
+    d.globalCompositeOperation = 'lighter';
+    d.globalAlpha = 0.5;
+    d.filter = 'blur(7px)';
+    d.imageSmoothingEnabled = true;
+    d.drawImage(w.glowCan, 0, 0, W, H);
+    d.restore();
+  }
+
+  if (w.showChunks) {
+    const sx = W / w.cols, sy = H / w.rows;
+    d.save();
+    d.lineWidth = 1;
+    d.strokeStyle = 'rgba(224,175,104,0.45)';
+    for (let cy = 0; cy < w.ch; cy++) {
+      for (let cx = 0; cx < w.cw; cx++) {
+        if (!w.awake[cy * w.cw + cx]) continue;
+        d.strokeRect((cx << CHUNK_BITS) * sx + 0.5, (cy << CHUNK_BITS) * sy + 0.5,
+                     CHUNK * sx - 1, CHUNK * sy - 1);
+      }
+    }
+    d.restore();
+  }
+
+  if (w.guideX !== undefined) {
+    const gx = (w.guideX + 0.5) * (W / w.cols);
+    d.save();
+    d.strokeStyle = 'rgba(230,237,243,0.3)';
+    d.setLineDash([6, 8]);
+    d.lineWidth = 1;
+    d.beginPath();
+    d.moveTo(gx, 0);
+    d.lineTo(gx, H);
+    d.stroke();
+    d.restore();
+  }
+
+  if (w.cursor) {
+    const sx = W / w.cols;
+    d.save();
+    d.strokeStyle = 'rgba(230,237,243,0.5)';
+    d.lineWidth = 1.5;
+    d.beginPath();
+    d.arc(w.cursor.x * sx, w.cursor.y * (H / w.rows), Math.max(2, w.cursor.r * sx), 0, Math.PI * 2);
+    d.stroke();
+    d.restore();
+  }
+}
+
+
+// ═══ src/paint.js ════════════════════════════════════════════════
+
+function paintDisc(w, cx, cy, r, t, prob) {
+  const p = prob === undefined ? 1 : prob;
+  const r2 = r * r;
+  for (let dy = -r; dy <= r; dy++) {
+    const y = cy + dy;
+    if (y < 0 || y >= w.rows) continue;
+    for (let dx = -r; dx <= r; dx++) {
+      const x = cx + dx;
+      if (x < 0 || x >= w.cols) continue;
+      if (dx * dx + dy * dy > r2) continue;
+      if (p < 1 && Math.random() > p) continue;
+      if (t !== EMPTY && w.type[y * w.cols + x] !== EMPTY && MAT[t].kind !== K_SOLID) continue;
+      setAt(w, x, y, t);
+    }
+  }
+}
+
+// Painting along the pointer path, so a fast drag does not leave gaps.
+function paintStroke(w, x0, y0, x1, y1, r, t, prob) {
+  const dx = x1 - x0, dy = y1 - y0;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(1, r * 0.5)));
+  for (let i = 0; i <= steps; i++) {
+    paintDisc(w, Math.round(x0 + dx * i / steps), Math.round(y0 + dy * i / steps), r, t, prob);
+  }
+}
+
+function fillRect(w, x0, y0, x1, y1, t) {
+  for (let y = Math.max(0, y0); y <= Math.min(w.rows - 1, y1); y++) {
+    for (let x = Math.max(0, x0); x <= Math.min(w.cols - 1, x1); x++) setAt(w, x, y, t);
+  }
+}
+
+function fillCircle(w, cx, cy, r, t, prob) { paintDisc(w, cx, cy, r, t, prob); }
+
+function drawLine(w, x0, y0, x1, y1, t, thick) {
+  const th = thick || 1;
+  const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+  for (let i = 0; i <= steps; i++) {
+    const x = Math.round(x0 + (x1 - x0) * i / steps);
+    const y = Math.round(y0 + (y1 - y0) * i / steps);
+    fillRect(w, x - (th >> 1), y - (th >> 1), x + (th >> 1), y + (th >> 1), t);
+  }
+}
+
+// Paint density: a solid block of water looks wrong, a sparse one settles.
+function paintProb(t) {
+  const k = MAT[t].kind;
+  if (k === K_GAS) return 0.5;
+  if (k === K_LIQUID) return 0.75;
+  if (k === K_POWDER) return 0.9;
+  return 1;
+}
+
+
+// ═══ src/scenes.js ═══════════════════════════════════════════════
+
+const SCENES = {
+  hourglass(w) {
+    clearWorld(w);
+    w.gy = 1;
+    // The funnel must be steeper than the angle of repose, which this sand
+    // rule puts at about 45 degrees. A shallower wall keeps its own sand.
+    const midX = (w.cols / 2) | 0;
+    const topY = 9, neckY = 66, botY = w.rows - 8;
+    const left = midX - 52, right = midX + 52;
+    drawLine(w, left, topY, midX - 8, neckY, STONE, 3);
+    drawLine(w, right, topY, midX + 8, neckY, STONE, 3);
+    drawLine(w, midX - 8, neckY + 4, left, botY, STONE, 3);
+    drawLine(w, midX + 8, neckY + 4, right, botY, STONE, 3);
+    fillRect(w, left - 2, botY + 1, right + 2, botY + 3, STONE);
+    fillRect(w, left - 2, topY - 3, right + 2, topY - 1, STONE);
+
+    // sand in the upper chamber, inside the walls
+    const slope = (midX - 8 - left) / (neckY - topY);
+    for (let y = topY + 3; y < neckY - 6; y++) {
+      const x0 = Math.round(left + (y - topY) * slope) + 3;
+      const x1 = Math.round(right - (y - topY) * slope) - 3;
+      for (let x = x0; x <= x1; x++) setAt(w, x, y, SAND);
+    }
+  },
+
+  waterfall(w) {
+    clearWorld(w);
+    w.gy = 1;
+    fillRect(w, 0, w.rows - 5, w.cols - 1, w.rows - 1, STONE);
+    // Each shelf has one open end, so the stream zigzags instead of splitting.
+    // The runs are short on purpose: a long shelf turns into a deep reservoir.
+    fillRect(w, 0, 42, 70, 46, STONE);
+    fillRect(w, 54, 80, 150, 84, STONE);
+    fillRect(w, 130, 116, 206, 120, STONE);
+    w.emitters.push({ x: 26, y: 10, r: 2, type: WATER, rate: 0.3 });
+    // The floor drains, so the source and the fall stay in balance.
+    w.sinks.push({ x0: 0, y0: w.rows - 6, x1: w.cols - 1, y1: w.rows - 6 });
+  },
+
+  volcano(w) {
+    clearWorld(w);
+    w.gy = 1;
+    const midX = (w.cols / 2) | 0;
+    fillRect(w, 0, w.rows - 15, w.cols - 1, w.rows - 1, STONE);
+    for (let y = w.rows - 16; y >= 40; y--) {
+      const half = Math.round((y - 30) * 0.62);
+      fillRect(w, midX - half, y, midX + half, y, STONE);
+    }
+    // the crater: a chamber that fills until it spills over the rim
+    for (let y = 39; y <= 62; y++) {
+      const half = Math.round((y - 30) * 0.62) - 3;
+      if (half > 0) fillRect(w, midX - half, y, midX + half, y, EMPTY);
+    }
+    fillRect(w, 6, w.rows - 34, 54, w.rows - 16, WATER);
+    fillRect(w, w.cols - 55, w.rows - 34, w.cols - 7, w.rows - 16, WATER);
+    // the vent sits in the open air above the rim, so it never seals itself in
+    w.emitters.push({ x: midX, y: 34, r: 1, type: LAVA, rate: 0.35 });
+  },
+
+  forest(w) {
+    clearWorld(w);
+    w.gy = 1;
+    const ground = w.rows - 16;
+    fillRect(w, 0, ground, w.cols - 1, w.rows - 1, SAND);
+    const trunks = [40, 96, 150, 205];
+    for (const x of trunks) {
+      fillRect(w, x - 2, ground - 42, x + 2, ground - 1, WOOD);
+      fillCircle(w, x, ground - 52, 15, PLANT, 0.82);
+    }
+    // The grass must be unbroken. Fire spreads to the four neighbours only,
+    // so a one cell gap stops it.
+    for (let x = 6; x < w.cols - 6; x++) {
+      fillRect(w, x, ground - 2 - ((Math.random() * 3) | 0), x, ground - 1, PLANT);
+    }
+    // The spark replaces grass. A flame placed in the air rises away before
+    // it can set anything alight.
+    for (let x = 8; x <= 14; x++) setAt(w, x, ground - 1, FIRE);
+  },
+
+  freeze(w) {
+    clearWorld(w);
+    w.gy = 1;
+    fillRect(w, 0, w.rows - 9, w.cols - 1, w.rows - 1, STONE);
+    fillRect(w, 0, 0, 5, w.rows - 1, STONE);
+    fillRect(w, w.cols - 6, 0, w.cols - 1, w.rows - 1, STONE);
+    fillRect(w, 6, 50, w.cols - 7, w.rows - 10, WATER);
+    fillRect(w, 6, 48, w.cols - 7, 49, ICE);
+    fillRect(w, 100, w.rows - 20, 140, w.rows - 10, LAVA);
+    fillCircle(w, 60, 70, 5, ICE);
+    fillCircle(w, 180, 86, 5, ICE);
+  }
+};
+
+
+// ═══ src/app.js ══════════════════════════════════════════════════
+
+const worlds = [];
+
+function registerWorld(w) {
+  worlds.push(w);
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(entries => {
+      for (const e of entries) w.visible = e.isIntersecting;
+    }, { rootMargin: '120px' });
+    io.observe(w.dcan);
+  }
+}
+
+// Pointer position in grid coordinates.
+function gridPos(w, ev) {
+  const rect = w.dcan.getBoundingClientRect();
+  return {
+    x: Math.floor((ev.clientX - rect.left) / rect.width * w.cols),
+    y: Math.floor((ev.clientY - rect.top) / rect.height * w.rows)
+  };
+}
+
+function enablePainting(w, getMaterial, getBrush) {
+  let down = false, erase = false, last = null;
+
+  w.dcan.addEventListener('contextmenu', e => e.preventDefault());
+
+  w.dcan.addEventListener('pointerdown', e => {
+    w.dcan.setPointerCapture(e.pointerId);
+    down = true;
+    erase = e.button === 2;
+    last = gridPos(w, e);
+    w.cursor = { x: last.x, y: last.y, r: getBrush() };
+    applyBrush();
+    e.preventDefault();
+  });
+
+  w.dcan.addEventListener('pointermove', e => {
+    const p = gridPos(w, e);
+    w.cursor = { x: p.x, y: p.y, r: getBrush() };
+    w.dirty = true;
+    if (!down) return;
+    const t = erase ? EMPTY : getMaterial();
+    paintStroke(w, last.x, last.y, p.x, p.y, getBrush(), t, paintProb(t));
+    last = p;
+  });
+
+  // The release can land anywhere, so it is watched on the window. A missed
+  // release would leave the brush pouring for ever.
+  const stop = () => { down = false; };
+  window.addEventListener('pointerup', stop);
+  window.addEventListener('pointercancel', stop);
+  window.addEventListener('blur', stop);
+  w.dcan.addEventListener('pointerleave', () => { w.cursor = null; w.dirty = true; });
+
+  // Holding still keeps pouring.
+  function applyBrush() {
+    if (!down || !last) return;
+    const t = erase ? EMPTY : getMaterial();
+    paintDisc(w, last.x, last.y, getBrush(), t, paintProb(t));
+  }
+  w.onFrame = applyBrush;
+}
+
+
+// ── The main playground ──────────────────────────────────────────
+
+const SANDBOX_COLS = 240, SANDBOX_ROWS = 135;
+const main = createWorld(SANDBOX_COLS, SANDBOX_ROWS);
+attachCanvas(main, document.getElementById('sandbox'), { glow: true });
+registerWorld(main);
+
+const PALETTE = [SAND, WATER, STONE, WOOD, PLANT, FIRE, LAVA, OIL, ICE, ACID, STEAM, SMOKE, EMPTY];
+let current = SAND;
+let brushSize = 7;
+
+const paletteEl = document.getElementById('palette');
+PALETTE.forEach((t, i) => {
+  const c = MAT[t].color;
+  const el = document.createElement('div');
+  el.className = 'mat' + (t === current ? ' on' : '');
+  el.dataset.mat = t;
+  el.innerHTML =
+    '<span class="sw" style="background:rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')"></span>' +
+    '<span>' + MAT[t].name + '</span>' +
+    (i < 9 ? '<span class="k">' + (i + 1) + '</span>' : '');
+  el.addEventListener('click', () => selectMaterial(t));
+  paletteEl.appendChild(el);
+});
+
+function selectMaterial(t) {
+  current = t;
+  for (const el of paletteEl.children) el.classList.toggle('on', Number(el.dataset.mat) === t);
+}
+
+enablePainting(main, () => current, () => brushSize);
+
+const brushInput = document.getElementById('brush');
+const brushVal = document.getElementById('brush-val');
+brushInput.addEventListener('input', () => {
+  brushSize = Number(brushInput.value);
+  brushVal.textContent = brushSize;
+});
+
+const speedInput = document.getElementById('speed');
+const speedVal = document.getElementById('speed-val');
+speedInput.addEventListener('input', () => {
+  main.speed = Number(speedInput.value);
+  speedVal.textContent = main.speed + '×';
+});
+
+const pauseBtn = document.getElementById('pause');
+pauseBtn.addEventListener('click', togglePause);
+function togglePause() {
+  main.paused = !main.paused;
+  pauseBtn.textContent = main.paused ? 'Resume' : 'Pause';
+}
+
+document.getElementById('gravity').addEventListener('click', flipGravity);
+function flipGravity() {
+  main.gy = -main.gy;
+  main.awake.fill(1);
+  main.dirty = true;
+}
+
+document.getElementById('clear').addEventListener('click', () => clearWorld(main));
+
+document.getElementById('chunks').addEventListener('change', e => {
+  main.showChunks = e.target.checked;
+  main.dirty = true;
+});
+
+const scenesEl = document.getElementById('scenes');
+const SCENE_LABELS = [
+  ['hourglass', 'Hourglass'],
+  ['waterfall', 'Waterfall'],
+  ['volcano', 'Volcano'],
+  ['forest', 'Forest fire'],
+  ['freeze', 'Ice and lava']
+];
+SCENE_LABELS.forEach(([key, label], i) => {
+  const b = document.createElement('button');
+  b.textContent = label;
+  if (i === 0) b.className = 'primary';
+  b.addEventListener('click', () => SCENES[key](main));
+  scenesEl.appendChild(b);
+});
+
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.key >= '1' && e.key <= '9') {
+    const t = PALETTE[Number(e.key) - 1];
+    if (t !== undefined) selectMaterial(t);
+  } else if (e.code === 'Space') {
+    togglePause(); e.preventDefault();
+  } else if (e.key === 'g' || e.key === 'G') {
+    flipGravity();
+  } else if (e.key === 'c' || e.key === 'C') {
+    clearWorld(main);
+  }
+});
+
+const hud = document.getElementById('hud');
+let fps = 60, lastTs = 0;
+
+function updateHud() {
+  hud.innerHTML =
+    '<b>' + main.count.toLocaleString('en-US') + '</b> cells<br>' +
+    '<b>' + main.awakeCount + '</b> / ' + (main.cw * main.ch) + ' chunks awake<br>' +
+    '<b>' + fps.toFixed(0) + '</b> fps' +
+    (main.gy < 0 ? '<br><b style="color:#e0af68">gravity up</b>' : '');
+}
+
+SCENES.hourglass(main);
+
+
+// ═══ src/demos.js ════════════════════════════════════════════════
+
+// 02 — a single source over a flat floor
+const dGrain = createWorld(128, 72);
+attachCanvas(dGrain, document.getElementById('demo-grain'), {});
+registerWorld(dGrain);
+enablePainting(dGrain, () => SAND, () => 3);
+function resetGrain() {
+  clearWorld(dGrain);
+  fillRect(dGrain, 0, dGrain.rows - 4, dGrain.cols - 1, dGrain.rows - 1, STONE);
+  dGrain.emitters.push({ x: 64, y: 6, r: 1, type: SAND, rate: 0.35 });
+  // Drains at both corners, so the cone settles instead of filling the box.
+  dGrain.sinks.push({ x0: 0, y0: dGrain.rows - 6, x1: 5, y1: dGrain.rows - 5 });
+  dGrain.sinks.push({ x0: dGrain.cols - 6, y0: dGrain.rows - 6, x1: dGrain.cols - 1, y1: dGrain.rows - 5 });
+}
+resetGrain();
+
+// 03 — a jar filled in the wrong order
+const dDensity = createWorld(128, 72);
+attachCanvas(dDensity, document.getElementById('demo-density'), {});
+registerWorld(dDensity);
+enablePainting(dDensity, () => WATER, () => 3);
+function resetDensity() {
+  clearWorld(dDensity);
+  fillRect(dDensity, 24, 16, 26, 68, STONE);
+  fillRect(dDensity, 102, 16, 104, 68, STONE);
+  fillRect(dDensity, 24, 66, 104, 68, STONE);
+  fillRect(dDensity, 27, 55, 101, 65, OIL);     // lightest, at the bottom
+  fillRect(dDensity, 27, 43, 101, 54, WATER);
+  fillRect(dDensity, 27, 32, 101, 42, SAND);    // heaviest, on top
+}
+resetDensity();
+
+const POUR = { sand: SAND, water: WATER, oil: OIL };
+document.querySelectorAll('[data-pour]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    dDensity.emitters.push({ x: 64, y: 21, r: 3, type: POUR[btn.dataset.pour], rate: 0.8, ttl: 42 });
+  });
+});
+
+// 04 — one tree, one match
+const dHeat = createWorld(128, 72);
+attachCanvas(dHeat, document.getElementById('demo-heat'), { glow: true });
+registerWorld(dHeat);
+enablePainting(dHeat, () => FIRE, () => 2);
+function resetHeat() {
+  clearWorld(dHeat);
+  const ground = dHeat.rows - 8;
+  fillRect(dHeat, 0, ground, dHeat.cols - 1, dHeat.rows - 1, SAND);
+  fillRect(dHeat, 46, ground - 32, 49, ground - 1, WOOD);
+  fillCircle(dHeat, 47, ground - 40, 13, PLANT, 0.85);
+  for (let x = 6; x < 80; x++) {
+    fillRect(dHeat, x, ground - 1 - ((Math.random() * 3) | 0), x, ground - 1, PLANT);
+  }
+  fillRect(dHeat, 84, ground - 3, 118, ground - 1, OIL);
+}
+resetHeat();
+
+document.querySelectorAll('[data-heat]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (btn.dataset.heat === 'match') {
+      for (let x = 7; x <= 12; x++) setAt(dHeat, x, dHeat.rows - 9, FIRE);
+    } else {
+      dHeat.emitters.push({ x: 64, y: 4, r: 20, type: WATER, rate: 0.12, ttl: 150 });
+    }
+  });
+});
+
+// 05 — the same pile, two scan orders
+const dBiasA = createWorld(100, 75, { biased: true });
+const dBiasB = createWorld(100, 75);
+attachCanvas(dBiasA, document.getElementById('demo-bias-a'), {});
+attachCanvas(dBiasB, document.getElementById('demo-bias-b'), {});
+registerWorld(dBiasA);
+registerWorld(dBiasB);
+// The same tower, in the same place, twice. A cone from a point source hides
+// the drift. A collapse shows it: the biased pile ends about five cells off
+// centre, every single run.
+const BIAS_TOWER_X = 50;
+function resetBias() {
+  for (const w of [dBiasA, dBiasB]) {
+    clearWorld(w);
+    w.frame = 0;
+    w.guideX = BIAS_TOWER_X;
+    fillRect(w, 0, w.rows - 4, w.cols - 1, w.rows - 1, STONE);
+    fillRect(w, BIAS_TOWER_X - 4, 8, BIAS_TOWER_X + 3, w.rows - 5, SAND);
+  }
+}
+resetBias();
+
+const RESETS = { grain: resetGrain, density: resetDensity, heat: resetHeat, bias: resetBias };
+document.querySelectorAll('[data-reset]').forEach(btn => {
+  btn.addEventListener('click', () => RESETS[btn.dataset.reset]());
+});
+
+
+// ═══ loop ════════════════════════════════════════════════════════
+
+function frame(ts) {
+  const dt = ts - lastTs;
+  if (lastTs && dt > 0) fps = fps * 0.9 + (1000 / dt) * 0.1;
+  lastTs = ts;
+
+  for (const w of worlds) {
+    if (!w.visible) continue;
+    if (!w.paused) {
+      if (w.onFrame) w.onFrame();
+      for (let s = 0; s < w.speed; s++) step(w);
+    }
+    if (w.dirty || !w.paused) {
+      render(w);
+      draw(w);
+      w.dirty = false;
+    }
+  }
+
+  // The pair of scan-order worlds runs the same collapse over and over.
+  if (dBiasA.visible && dBiasA.frame > 600) resetBias();
+
+  updateHud();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Prism loads with `defer`, so it may or may not have run by now.
+if (window.Prism) window.Prism.highlightAll();
+else window.addEventListener('DOMContentLoaded', () => window.Prism && window.Prism.highlightAll());
+
+</script>
+</body>
+</html>
