@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b0e14">
+  <meta name="theme-color" content="#0b0e14" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f7f8fb" media="(prefers-color-scheme: light)">
 
   <title>{% if page.title %}{{ page.title }} — {{ site.title }}{% else %}{{ site.title }}{% endif %}</title>
   <meta name="description" content="{% if page.excerpt %}{{ page.excerpt | strip_html | strip_newlines | truncate: 160 }}{% else %}{{ site.description }}{% endif %}">
@@ -30,6 +31,19 @@
   <link rel="stylesheet" href="{{ '/css/main.css' | prepend: site.baseurl }}">
   <link rel="canonical" href="{{ page.url | replace:'index.html','' | prepend: site.baseurl | prepend: site.url }}">
   <link rel="alternate" type="application/rss+xml" title="{{ site.title }}" href="{{ '/feed.xml' | prepend: site.baseurl | prepend: site.url }}">
+
+  <script>
+  /* Runs before first paint, so no reader sees the wrong theme flash.
+     Storage throws in a private window, so every access is guarded. */
+  (function () {
+    var r = document.documentElement, t = null;
+    try { t = localStorage.getItem("kb-theme"); } catch (e) {}
+    if (t !== "light" && t !== "dark") {
+      t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
+    }
+    r.setAttribute("data-theme", t);
+  })();
+  </script>
 </head>
 <body>
 
@@ -42,6 +56,7 @@
       {% if site.github_username %}<a href="https://github.com/{{ site.github_username }}" target="_blank" rel="noopener noreferrer">github</a>{% endif %}
       {% if site.linkedin_username %}<a href="https://www.linkedin.com/in/{{ site.linkedin_username }}" target="_blank" rel="noopener noreferrer">linkedin</a>{% endif %}
       <a href="/feed.xml">rss</a>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false">☾ dark</button>
     </nav>
   </header>
 
@@ -62,5 +77,40 @@
 </div>
 
 
+<script>
+/* Theme toggle. Self-contained, so it never touches the page's own code. */
+(function () {
+  var r = document.documentElement, btn = document.getElementById("theme-toggle");
+  function paint() {
+    if (!btn) return;
+    var light = r.getAttribute("data-theme") === "light";
+    btn.textContent = light ? "\u2600 light" : "\u263e dark";
+    btn.setAttribute("aria-pressed", String(light));
+    btn.setAttribute("aria-label", light ? "Switch to the dark theme" : "Switch to the light theme");
+  }
+  if (btn) {
+    btn.addEventListener("click", function () {
+      var next = r.getAttribute("data-theme") === "light" ? "dark" : "light";
+      r.setAttribute("data-theme", next);
+      try { localStorage.setItem("kb-theme", next); } catch (e) {}
+      paint();
+    });
+  }
+  /* Follow the operating system while the reader has made no explicit choice. */
+  if (window.matchMedia) {
+    var mq = window.matchMedia("(prefers-color-scheme: light)");
+    var onChange = function (e) {
+      var stored = null;
+      try { stored = localStorage.getItem("kb-theme"); } catch (x) {}
+      if (stored === "light" || stored === "dark") return;
+      r.setAttribute("data-theme", e.matches ? "light" : "dark");
+      paint();
+    };
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+  paint();
+})();
+</script>
 </body>
 </html>
